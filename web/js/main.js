@@ -25,7 +25,16 @@ initTooltip();
 
 // ── 입력 패널 ──
 on($("mode_basic_btn"), "click", () => setMode("basic"));
+on($("mode_creative_btn"), "click", () => setMode("creative"));
 on($("mode_split_btn"), "click", () => setMode("split"));
+// 창작 모드가 다시 쓴 문장을 입력칸으로 옮기고 기본 모드로 바꾼다(고쳐서 그대로 태그화하려는 경우).
+on($("expanded_to_input_btn"), "click", () => {
+  const text = (state.result && state.result.expanded_prompt) || "";
+  if (!text) return;
+  $("prompt").value = text;
+  setMode("basic");
+  $("prompt").focus();
+});
 on($("add_char_btn"), "click", () => addCharBlock());
 each("#nl_tone_group .tone-btn", (b) => on(b, "click", () => setNlTone(b.dataset.tone)));
 each("#search_pool_categories .cat-toggle", (b) => on(b, "click", () => togglePoolCat(b)));

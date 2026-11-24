@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 from .embeddings import EmbeddingManager
 from . import search as search_mod
 from .pipeline_structured import stream_structured_pipeline
+from .pipeline_creative import stream_creative_pipeline
 from .pipeline_split import stream_split_pipeline, CharBlock
 from . import genlog
 from .exceptions import LLMError
@@ -245,6 +246,10 @@ class GenerateRequest(BaseModel):
         default=True,
         description="최종 태그에 DB 밖 영어 구(선택 단계가 맞는 태그를 못 찾아 낸 구)를 넣을지. 자연어에는 영향 없음",
     )
+    creative: bool = Field(
+        default=False,
+        description="창작 모드: 짧거나 막연한 입력을 구체적인 장면 묘사로 다시 쓴 뒤 기본 파이프라인에 넣는다",
+    )
 
 
 class DirectSearchRequest(BaseModel):
@@ -285,6 +290,8 @@ class GenerateSplitRequest(BaseModel):
 @app.post("/api/generate")
 async def generate(req: GenerateRequest, request: Request):
     client_ip = _client_ip(request)
+    # 창작 모드는 같은 엔드포인트의 플래그다. 로그·콘솔에는 모드 "creative" 로 남겨 기본 모드와 따로 센다.
+    mode = "creative" if req.creative else "basic"
 
     async def stream():
         if not req.prompt.strip():
@@ -293,7 +300,7 @@ async def generate(req: GenerateRequest, request: Request):
 
         # 동일 IP가 이미 큐/처리 중이면 거절(자동화 연속요청 차단). 정상 UI는 동시요청 안 보냄.
         if not await _try_register_ip(client_ip):
-            genlog.console_log_rejected("basic", client_ip)
+            genlog.console_log_rejected(mode, client_ip)
             yield json.dumps(
                 {"status": "rejected", "reason": "duplicate_ip",
                  "message": "동일 IP로 처리 중인 작업이 있습니다.", "data": {}},
@@ -304,7 +311,7 @@ async def generate(req: GenerateRequest, request: Request):
         rid = genlog.new_request_id()
         t0 = _time.monotonic()
         my = await _take_ticket()
-        genlog.console_log_request("basic", _waiting_count(my), req_id=rid)
+        genlog.console_log_request(mode, _waiting_count(my), req_id=rid)
         _final_tags: list[str] = []
         _nl_prompt: str = ""
         _trace: dict = {}
@@ -323,7 +330,7 @@ async def generate(req: GenerateRequest, request: Request):
                 user_input=req.prompt.strip(),
                 final_tags=_final_tags,
                 nl_prompt=_nl_prompt,
-                mode="basic",
+                mode=mode,
                 req_id=rid,
                 status=status,
                 request=req.model_dump(),
@@ -341,9 +348,10 @@ async def generate(req: GenerateRequest, request: Request):
             _timing["queue"] = _ms_since(t0)
             t_turn = _time.monotonic()
 
-            # 내 차례 — 단계별 스트리밍 (korean → english → final → nl)
+            # 내 차례 — 단계별 스트리밍 (korean → english → final → nl). 창작 모드는 맨 앞에 expand 가 하나 더 온다.
             _cats = set(req.search_categories) if req.search_categories else None
-            _events = stream_structured_pipeline(
+            _pipeline = stream_creative_pipeline if req.creative else stream_structured_pipeline
+            _events = _pipeline(
                 req.prompt,
                 variant=MAIN_VARIANT,
                 generate_nl=True,
@@ -357,7 +365,10 @@ async def generate(req: GenerateRequest, request: Request):
                 d = ev["data"]
                 _timing["stages"][stage] = _ms_since(t_turn)
                 out: dict = {}
-                if stage == "korean":
+                if stage == "expand":
+                    out["expanded_prompt"] = d["scene"]
+                    _trace["expand"] = d                   # 다시 쓴 문장·시드·실패 여부. 파일 로그와 리포트에 남는다
+                elif stage == "korean":
                     out["ko_units"] = d["ko_units"]
                     out["person_units"] = d["person_units"]
                     _trace["ko_units"] = d["ko_units"]
@@ -383,7 +394,7 @@ async def generate(req: GenerateRequest, request: Request):
                 user_input=req.prompt.strip(),
                 final_tags=_final_tags,
                 nl_prompt=_nl_prompt,
-                mode="basic",
+                mode=mode,
                 settings={
                     "톤": req.nl_tone or "rich",
                     "검색범위": req.search_categories or "일반(기본)",
@@ -395,9 +406,9 @@ async def generate(req: GenerateRequest, request: Request):
                 yield _report_event(_record)   # 스트림의 마지막 줄 (기록·콘솔 출력이 끝난 뒤)
         except Exception as e:
             # 파이프라인 예외 — 콘솔과 파일(status=error)에 남기고, 클라이언트에는 오류 이벤트를 보낸 뒤 스트림을 정상 종료.
-            genlog.console_log_error("basic", req.prompt.strip(), e, req_id=rid)
+            genlog.console_log_error(mode, req.prompt.strip(), e, req_id=rid)
             if not isinstance(e, LLMError):
-                logger.exception("파이프라인 예외 (basic)")   # 코드 버그는 트레이스백을 남긴다
+                logger.exception(f"파이프라인 예외 ({mode})")   # 코드 버그는 트레이스백을 남긴다
             _log("error", e)
             yield _error_event(e, _record)
         finally:

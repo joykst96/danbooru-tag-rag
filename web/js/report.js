@@ -11,11 +11,11 @@ import { doCopy } from "./clipboard.js";
 import { hideTooltip } from "./tooltip.js";
 
 const STATUS_LABEL = { ok: "완료", error: "오류" };
-const MODE_LABEL = { basic: "기본", split: "고급 (인물 분할)" };
+const MODE_LABEL = { basic: "기본", split: "고급 (인물 분할)", creative: "창작" };
 const TONE_LABEL = { rich: "묘사적", plain: "담백", phrase: "단어형+" };
 const CAT_LABEL = { 0: "일반", 1: "작가", 3: "작품", 4: "캐릭터", 5: "메타" };
 // 서버 단계 키 → 화면 이름. 분해는 한국어·영어 조각을 한 번에 내므로 english 는 길이 0 이라 표시되지 않는다.
-const STAGE_LABEL = { korean: "문장 분해", english: "영어 변환", final: "태그 검색·선택", nl: "자연어 작성", background: "배경" };
+const STAGE_LABEL = { expand: "장면 구체화", korean: "문장 분해", english: "영어 변환", final: "태그 검색·선택", nl: "자연어 작성", background: "배경" };
 const stageLabel = (k) => STAGE_LABEL[k] || k.replace(/^character(\d+)$/, "인물 $1");
 
 const sec = (ms) => (ms == null ? "–" : ms < 1000 ? ms + "ms" : (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + "초");
@@ -173,6 +173,12 @@ function render() {
     h += `<div class="rp-box rp-error">이 요청은 오류로 끝났습니다${r.error && r.error.type ? ` (${esc(r.error.type)})` : ""}. 아래는 오류 전까지 진행된 내용입니다.</div>`;
   }
   h += section("입력", `<div class="rp-box rp-pre">${esc(r.input) || '<span class="rp-none">(빈 입력)</span>'}</div>`, copyBtn(r.input));
+  // 창작 모드: 입력을 구체적인 장면으로 다시 쓴 문장. 아래 조각·태그는 이 문장에서 나온다.
+  const ex = r.trace && r.trace.expand;
+  if (ex && ex.scene) {
+    const title = ex.fallback ? "구체화된 장면 (구체화 실패 → 입력 그대로 사용)" : "구체화된 장면";
+    h += section(title, `<div class="rp-box rp-pre">${esc(ex.scene)}</div>`, copyBtn(ex.scene));
+  }
 
   const tags = r.final_tags_raw || [];
   const dropped = (r.trace && r.trace.hallucinated) || [];

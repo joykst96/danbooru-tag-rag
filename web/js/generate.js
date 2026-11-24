@@ -57,6 +57,8 @@ function buildRequest() {
     include_phrases: $("include_phrases").checked,
   };
   if (!payload.prompt) return { error: "이미지 묘사를 입력해주세요." };
+  // 창작 모드: 같은 엔드포인트에 플래그만 붙인다. 서버가 입력을 구체적인 장면으로 다시 쓴 뒤 기본 파이프라인에 넣는다.
+  if (state.mode === "creative") payload.creative = true;
   return { url: "/api/generate", payload };
 }
 

@@ -34,11 +34,15 @@ export function getSearchPoolCategories() {
 export function setMode(mode) {
   state.mode = mode;
   const isSplit = mode === "split";
+  // 창작 모드는 기본 모드와 입력칸·옵션이 같다. 요청에 creative 플래그만 더 붙는다(generate.js).
+  const isCreative = mode === "creative";
   $("basic_input").hidden = isSplit;
   $("split_input").hidden = !isSplit;
-  $("mode_basic_btn").classList.toggle("active", !isSplit);
+  $("mode_basic_btn").classList.toggle("active", mode === "basic");
+  $("mode_creative_btn").classList.toggle("active", isCreative);
   $("mode_split_btn").classList.toggle("active", isSplit);
-  // 검색 범위는 기본 모드 전용(고급 모드는 백엔드가 4-step 본선/cat3·4 검색 사용).
+  $("creative_help").hidden = !isCreative;
+  // 검색 범위는 기본·창작 모드 전용(고급 모드는 백엔드가 4-step 본선/cat3·4 검색 사용).
   const srs = $("search_range_section");
   if (srs) srs.hidden = isSplit;
   // 고급 모드 첫 진입 시 인물칸 1개 자동 생성

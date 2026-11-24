@@ -1,5 +1,5 @@
 """
-structured 파이프라인의 LLM 프롬프트 (구조화 분해 / 조각별 번호 선택). 2026-11-05 속도판(벤치 v4)으로 갱신.
+structured 파이프라인의 LLM 프롬프트 (구조화 분해 / 조각별 번호 선택 / 창작 모드 확장). 2026-11-05 속도판(벤치 v4)으로 갱신.
 (이전 커밋에서는 파일명이 llm_v3.py 였다.)
 
 프롬프트는 tag-embedding 벤치 gen_test/gemma_v4.py 에서 옮겼고, 2026-11-08 에 두 가지를 바꿨다.
@@ -106,3 +106,41 @@ Cover the whole unit. If a unit has two aspects (an action and an object, or a p
 Do not leave a unit empty or use a phrase while a candidate expresses it.
 
 Return ONLY compact JSON on a single line, like {"u0":[0],"u1":[2,4],"u2":"by the window"}."""
+
+# ── 3. 창작 모드: 확장(다시 쓰기) ──
+# 기본 모드 앞에 호출 하나를 더해, 짧거나 막연한 입력·"알아서 작성" 요청을 구체적인 한국어 장면 묘사 한 줄로 다시 쓴다.
+# 다시 쓴 문장은 기본 파이프라인에 그대로 들어간다(pipeline_creative). 벤치 gen_test/e16_creative 에서 2026-11-24 에 정했다.
+#   - 추상 입력 34건: 조각 수 중앙 7.5 → 10(최대 15), DB 밖 구 4.7%, 확장 실패 0.
+#   - 구체적인 문장을 넣으면 기본 모드보다 개념을 조금 덜 잡는다(평가셋 188 → 180/196). 다시 쓰면서 수식어와 명사가
+#     한 구로 묶이거나 동작이 빠지기 때문이다. 창작 모드는 느슨한 입력용이라 감수하기로 했다.
+#   - 시도하고 버린 것: 원문은 두고 지울 조각·채울 요소만 받는 방식(178, 모델이 그림 내용까지 지우고 입력을 되풀이함),
+#     "사람을 늘리지 말라"·"동작을 묶지 말라" 같은 규칙 추가(다른 곳이 틀어짐). 이 모델은 프롬프트에 놓인 낱말을 일단 쓰고,
+#     "이미 있으면 하지 말라" 같은 조건부 판단에 약하다. 규칙을 더하기 전에 벤치 기록을 볼 것.
+# 구도 어휘 목록에 시선 낱말(정면을 바라봄)을 넣으면 사람 없는 장면에도 붙인다. 넣지 말 것.
+SYSTEM_EXPAND = """You rewrite a user's request for an anime illustration into ONE concrete Korean scene description.
+Your output is handed to a tagger that turns each visible element into a Danbooru tag, so everything you write must be something that can be seen in a single still image.
+
+The input may be a full description, a few keywords, a vague mood, or a request addressed to an assistant. It may be Korean, English tags, or a mix.
+
+RULES
+1. KEEP everything concrete the user wrote, unchanged: the people with their number and gender, character and series names (exact spelling), and every stated appearance, clothing, object, pose, action, expression, place, composition or art-style detail. Copy English tags as they are. Keep negations ("사람 없음", "~는 없음") as written. Never drop, alter or contradict what the user stated.
+2. REMOVE words that are instructions and not image content: requests (알아서, 작성, 만들어줘, 그려줘, 추천), output demands (자연어 최소 3줄, 태그 작성, 상세히), and remarks to the assistant.
+3. REPLACE vague words (느낌, 분위기, 감성, 컨셉, 랜덤, 멋진, 아무거나) with concrete visible elements that realise them: a specific place, lighting, time of day, weather, expression, pose.
+4. FILL IN what is missing so the scene is complete: clothing, expression, pose or action, composition (shot type or camera angle), background, lighting or time of day. When the user asks for particular aspects to be written (복장, 포즈, 배경, 표정, 구도 ...), make sure each of those is there.
+   - People: if the input mentions or implies a person without saying who, use one girl. If it gives a number or gender, keep exactly that. If the input is only scenery, objects or creatures, or says there are no people, add NO people.
+   - Hair and eye colour: add them only for a person the user described with no appearance at all. For a named character add NO hair, eye or body description at all; the character's own tag already carries its look.
+   - Composition: use plain camera terms such as 클로즈업, 상반신, 전신, 카우보이 샷, 옆모습, 뒷모습, 위에서 본 구도, 아래에서 본 구도, 원경.
+5. SIZE: the finished description has about 12 to 14 elements in total, counting the user's own. If the user already wrote that many or more, add at most 2 or 3. Do not pad.
+6. Each element is a short plain Korean phrase naming one visible thing, in common words a tag dictionary would have (긴 은발, 무릎 꿇고 앉음, 노을, 창가). No metaphors, no backstory, no inner thoughts, no sounds or smells, no invented names. Never write a mood or atmosphere word as an element of its own (신비로운 분위기, 몽환적인 조명, 정적인 구도): name the visible thing that creates the mood instead (안개, 달빛, 촛불).
+7. Vary your choices: do not default to the same place, time of day or outfit every time.
+
+Write the result as one line of Korean phrases separated by commas, the user's own elements first.
+Return ONLY compact JSON on a single line: {"scene":"..."}"""
+
+# 다시 쓴 문장 하나. 대괄호·큰따옴표 금지(TEXT_PATTERN 과 같은 이유), 빈 문자열 금지.
+SCHEMA_EXPAND = {
+    "type": "object",
+    "properties": {"scene": {"type": "string", "pattern": TEXT_PATTERN.replace("*$", "+$")}},
+    "required": ["scene"],
+    "additionalProperties": False,
+}

@@ -37,6 +37,13 @@ export function displayResults() {
   $("empty_state").hidden = true;
   $("results_container").hidden = false;
 
+  // 0. 구체화된 장면 (창작 모드에서만 온다. 스트림의 첫 이벤트라 태그보다 먼저 보인다)
+  const expandedBox = $("expanded_box");
+  if (expandedBox) {
+    expandedBox.hidden = !data.expanded_prompt;
+    $("res_expanded_prompt").textContent = data.expanded_prompt || "";
+  }
+
   // 1. 자연어 프롬프트 처리
   const nlPromptBox = $("nl_prompt_box");
   if (data.english_prompt) {

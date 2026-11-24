@@ -41,9 +41,10 @@
             <p class="help">한국어 묘사를 바탕으로 LLM이 맥락을 파악하여 최적의 Danbooru 태그를 추출합니다.</p>
           </div>
 
-          <!-- 1. 모드 토글: 기본 / 고급(인물 분할) -->
+          <!-- 1. 모드 토글: 기본 / 창작(입력칸은 기본과 같음) / 고급(인물 분할) -->
           <div id="mode_toggle" class="toggle-row">
             <button type="button" id="mode_basic_btn" class="mode-btn active">기본</button>
+            <button type="button" id="mode_creative_btn" class="mode-btn">창작</button>
             <button type="button" id="mode_split_btn" class="mode-btn">고급 (인물 분할)</button>
           </div>
 
@@ -54,6 +55,11 @@
               id="prompt"
               placeholder="원하는 이미지를 자세히 묘사해주세요.&#10;(예: 비 내리는 밤거리를 우산을 쓰고 걸어가는 보라색 긴 머리의 고양이 귀 소녀)"
             ></textarea>
+            <p class="help" id="creative_help" hidden>
+              짧거나 막연하게 적어도 됩니다 (예: 따뜻한 분위기, 무협 느낌으로 알아서).<br />
+              적은 내용은 살리고 빠진 복장·표정·구도·배경을 채워 장면을 만든 뒤 태그로 바꿉니다. 다시 생성하면 장면이 달라집니다.<br />
+              <span class="text-soft">이미 자세히 쓴 묘사는 기본 모드가 더 정확합니다.</span>
+            </p>
           </div>
 
           <div id="split_input" class="stack" hidden>
@@ -291,6 +297,16 @@
                 <div id="ac_dropdown" class="ac-dropdown"></div>
               </div>
               <div class="tag-list final-tags" id="res_final_prompt"></div>
+            </div>
+
+            <!-- 구체화된 장면 (창작 모드 전용: 태그로 바꾸기 전에 다시 쓴 한국어 문장) -->
+            <div class="result-box" id="expanded_box" hidden>
+              <h3>구체화된 장면 (창작 모드)</h3>
+              <button type="button" class="copy-btn" data-copy="res_expanded_prompt">복사하기</button>
+              <div class="final-prompt" id="res_expanded_prompt"></div>
+              <button type="button" class="btn-generate btn-secondary btn-compact" id="expanded_to_input_btn">
+                이 문장을 입력칸으로 (기본 모드에서 고쳐 쓰기)
+              </button>
             </div>
 
             <!-- 인물 그리드 (분할 모드 전용) -->
