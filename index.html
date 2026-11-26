@@ -49,24 +49,24 @@
 
           <!-- 2. 입력칸 (최상단) -->
           <div id="basic_input" class="field">
-            <label for="prompt">이미지 묘사 (한국어)</label>
+            <!-- 라벨 줄 오른쪽의 장면 채우기: 입력을 구체적인 장면 묘사로 다시 써서 입력칸에 넣는다(/api/expand, expand.js). 태그 생성은 따로 누른다.
+                 입력칸에 딸린 동작이라 입력칸 머리에 둔다(결과 상자의 "복사하기"와 같은 자리·같은 모양). -->
+            <div class="field-head">
+              <label for="prompt">이미지 묘사 (한국어)</label>
+              <div class="field-actions">
+                <button type="button" class="copy-btn field-action" id="expand_undo_btn" hidden>원래 입력으로</button>
+                <button type="button" class="copy-btn field-action" id="expand_btn">
+                  <span>장면 채우기</span>
+                  <div class="spinner" id="expand_spinner" hidden></div>
+                </button>
+              </div>
+            </div>
             <textarea
               id="prompt"
-              placeholder="원하는 이미지를 자세히 묘사해주세요.&#10;(예: 비 내리는 밤거리를 우산을 쓰고 걸어가는 보라색 긴 머리의 고양이 귀 소녀)"
+              placeholder="원하는 이미지를 묘사해주세요.&#10;(예: 비 내리는 밤거리를 우산을 쓰고 걸어가는 보라색 긴 머리의 고양이 귀 소녀)"
             ></textarea>
-            <!-- 장면 채우기: 입력을 구체적인 장면 묘사로 다시 써서 입력칸에 넣는다(/api/expand, expand.js). 태그 생성은 따로 누른다 -->
-            <div class="expand-row">
-              <button type="button" class="btn-generate btn-secondary btn-compact" id="expand_btn">
-                <span>장면 채우기</span>
-                <div class="spinner" id="expand_spinner" hidden></div>
-              </button>
-              <button type="button" class="btn-generate btn-secondary btn-compact" id="expand_undo_btn" hidden>
-                원래 입력으로
-              </button>
-            </div>
             <p class="help">
-              뭘 쓸지 모르겠거나 짧게만 적었다면 눌러 보세요 (예: 따뜻한 분위기, 무협). 비워 두고 누르면 무작위 장면이 나옵니다.<br />
-              적은 내용은 살리고 복장·표정·배경을 채운 문장을 입력칸에 넣습니다. 고친 뒤 태그 생성하기를 누르세요.<br />
+              짧게만 적었거나 비워 뒀다면 <strong>장면 채우기</strong>를 눌러 보세요. 적은 내용은 살리고 복장·표정·배경을 채운 문장을 입력칸에 넣습니다.<br />
               <span class="text-soft">이미 자세히 쓴 묘사는 누르지 않고 바로 생성하는 쪽이 더 정확합니다.</span>
             </p>
           </div>

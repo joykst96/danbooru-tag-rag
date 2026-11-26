@@ -415,14 +415,35 @@ input.switch:disabled {
   background: var(--button-disabled-bg);
   cursor: not-allowed;
 }
-/* 장면 채우기 줄 (입력칸 아래 보조 버튼). .btn-generate 는 폭 100% 라 여기서는 내용 폭으로 둔다 */
-.expand-row {
+/* 입력칸 라벨 줄: 왼쪽에 라벨, 오른쪽에 그 입력칸에 딸린 작은 버튼(장면 채우기·원래 입력으로).
+   버튼 모양은 결과 상자의 "복사하기"(.copy-btn)를 그대로 쓰고, 절대 배치만 푼다. 좁으면 버튼 묶음이 다음 줄로 내려간다. */
+.field-head {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--gap-md);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-sm) var(--gap-md);
 }
-.expand-row .btn-generate {
-  width: auto;
+.field-actions {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--gap-sm);
+}
+/* .copy-btn 규칙(results.css)이 이 파일보다 뒤에 읽히므로 선택자를 겹쳐 써서 이긴다 */
+.copy-btn.field-action {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  color: var(--color-fg);
+}
+.copy-btn.field-action:disabled,
+.copy-btn.field-action:disabled:hover {
+  color: var(--button-disabled-fg);
+  border-color: var(--color-border);
+  cursor: not-allowed;
 }
 /* 복사 성공 표시 (JS가 잠깐 붙였다 뗀다) */
 .btn-generate.is-copied {

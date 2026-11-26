@@ -31,6 +31,28 @@ export function getSearchPoolCategories() {
   return cats.length ? cats : null;
 }
 
+// ── 입력칸 플레이스홀더 ──
+// 페이지를 열 때 예시 하나를 고른다. 예시가 하나뿐이면 그 모양(긴 한 문장)만 따라 쓰게 되므로, 입력 방식이 여러 가지라는 것을 보여 준다:
+// 긴 문장 / 쉼표로 나열 / 사람 없는 풍경 / 캐릭터 이름 / 짧게 적고 장면 채우기.
+// 읽는 중에 바뀌면 산만하므로 한 번만 고른다. index.html 의 placeholder 는 스크립트가 돌기 전의 기본값이다.
+// 예시는 로컬 LLM 으로 돌려 태그가 깔끔하게 나온 문장만 넣었다(2026-11-26, 구로 남는 조각 0). 바꿀 때도 돌려 보고 넣을 것.
+const PLACEHOLDER_HEAD = "원하는 이미지를 묘사해주세요.";
+const PLACEHOLDER_EXAMPLES = [
+  "(예: 비 내리는 밤거리를 우산을 쓰고 걸어가는 보라색 긴 머리의 고양이 귀 소녀)",
+  "(예: 소녀 한 명, 은발 단발, 붉은 눈, 검은 코트, 눈 내리는 거리, 뒤돌아봄)",
+  "(예: 안개 낀 호숫가의 작은 선착장, 새벽, 사람 없음)",
+  "(예: 프리렌이 지팡이를 들고 꽃밭에 서 있다)",
+  "(예: 창가에 앉아 책을 읽는 안경 쓴 소년, 옆에서 잠든 고양이)",
+  "(짧게 적고 '장면 채우기'를 눌러도 됩니다. 예: 따뜻한 분위기)",
+];
+
+export function setRandomPlaceholder() {
+  const el = $("prompt");
+  if (!el) return;
+  const pick = PLACEHOLDER_EXAMPLES[Math.floor(Math.random() * PLACEHOLDER_EXAMPLES.length)];
+  el.placeholder = PLACEHOLDER_HEAD + "\n" + pick;
+}
+
 export function setMode(mode) {
   state.mode = mode;
   const isSplit = mode === "split";

@@ -5,7 +5,7 @@ import { initTooltip } from "./tooltip.js";
 import { acEnsureLoaded, setOnTagDataBuilt } from "./tag-data.js";
 import { makeAutocomplete } from "./autocomplete.js";
 import {
-  setMode, addCharBlock, setNlTone, togglePoolCat, bindSliderValue,
+  setMode, addCharBlock, setNlTone, togglePoolCat, bindSliderValue, setRandomPlaceholder,
 } from "./input-form.js";
 import {
   setArtistPrefix, setFixedPos, setFixedPriority, onQualityInput, renderQualityBadges, addArtistRow,
@@ -82,5 +82,6 @@ each(".copy-btn[data-copy]", (b) => on(b, "click", () => copyToClipboard(b.datas
 on($("copy_all_btn"), "click", copyAll);
 
 // ── 초기 상태 ──
+setRandomPlaceholder();
 addArtistRow();
 renderQualityBadges();
