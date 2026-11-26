@@ -415,6 +415,15 @@ input.switch:disabled {
   background: var(--button-disabled-bg);
   cursor: not-allowed;
 }
+/* 장면 채우기 줄 (입력칸 아래 보조 버튼). .btn-generate 는 폭 100% 라 여기서는 내용 폭으로 둔다 */
+.expand-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-md);
+}
+.expand-row .btn-generate {
+  width: auto;
+}
 /* 복사 성공 표시 (JS가 잠깐 붙였다 뗀다) */
 .btn-generate.is-copied {
   color: var(--button-primary-fg);

@@ -190,7 +190,9 @@ def log_generation(
         user_input: 사용자가 넣은 원본 입력(기본=한 문장, 분할=구조 요약 문자열).
         final_tags: 최종 태그 리스트(언더스코어 포함된 원본). final_tags 는 공백 치환본, final_tags_raw 는 원본.
         nl_prompt: 최종 자연어 프롬프트.
-        mode: "basic" | "split" | "creative"(기본 모드 앞에 확장 단계가 붙은 것. trace.expand 에 다시 쓴 문장).
+        mode: "basic" | "split" | "creative"(기본 모드 앞에 확장 단계가 붙은 것. trace.expand 에 다시 쓴 문장)
+              | "expand"(장면 채우기: 확장만 한 것. 태그·자연어는 비고 trace.expand 에 다시 쓴 문장.
+                이어지는 생성은 mode "basic" 에 request.expand_id = 이 레코드의 id).
         extra: 추가로 남길 메타(선택). v1 과 같은 자리.
         req_id / status / request / trace / timing_ms / error: v2 필드.
 
@@ -238,7 +240,7 @@ def public_report(record: dict) -> dict:
 # 파일 기록(log_generation)과 별개로, 실시간 모니터링용 콘솔 출력.
 # docker compose logs -f 로 바로 확인. mode 이모지로 한눈에 구분.
 
-_MODE_EMOJI = {"basic": "🟢 일반 모드", "split": "🔵 고급 모드", "creative": "🟣 창작 모드"}
+_MODE_EMOJI = {"basic": "🟢 일반 모드", "split": "🔵 고급 모드", "creative": "🟣 창작 모드", "expand": "🟣 장면 채우기"}
 
 
 def _rid(req_id: str | None) -> str:
@@ -269,6 +271,16 @@ def console_log_generation(
         logger.info(f"✨ 최종 반환 프롬프트: {tags_str}")
         if nl_prompt:
             logger.info(f"   └ 자연어: {nl_prompt}")
+    except Exception as e:
+        logger.warning(f"콘솔 로그 출력 실패: {e}")
+
+
+def console_log_expand(user_input: str, scene: str, req_id: str | None = None, failed: bool = False) -> None:
+    """장면 채우기(/api/expand) 1건을 콘솔에 출력. 빈 입력은 무작위 장면 요청이다."""
+    try:
+        logger.info(f"{_MODE_EMOJI['expand']}{_rid(req_id)}")
+        logger.info(f"📝 사용자 프롬프트: {user_input or '(빈 입력 → 무작위 장면)'}")
+        logger.info("   └ 실패: 장면을 만들지 못함" if failed else f"✨ 다시 쓴 장면: {scene}")
     except Exception as e:
         logger.warning(f"콘솔 로그 출력 실패: {e}")
 

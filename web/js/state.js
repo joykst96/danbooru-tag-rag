@@ -11,6 +11,9 @@ export const state = {
   directResults: null,
   // 입력 모드: "basic"(한 문장) / "split"(인물 분할)
   mode: "basic",
+  // 장면 채우기(expand.js)로 입력칸을 채운 기록 { source: 채우기 전 글, scene: 채워 넣은 문장, id: 그 요청 id }.
+  // null 이면 채운 적 없음(또는 되돌렸거나 입력칸을 비움).
+  expand: null,
   // 자연어 톤 프리셋: "rich" / "plain" / "phrase"
   nlTone: "rich",
   // 단어형+(phrase) 뱃지의 현재 가중치 문자열. danbooru final_prompt 와 분리해

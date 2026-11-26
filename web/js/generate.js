@@ -17,7 +17,7 @@ export function closeDuplicateModal() {
   if (m) m.hidden = true;
 }
 
-function showError(msg) {
+export function showError(msg) {
   const errorEl = $("error_msg");
   errorEl.textContent = msg;
   errorEl.hidden = false;
@@ -26,6 +26,7 @@ function showError(msg) {
 function resetButton() {
   const btn = $("generate_btn");
   btn.disabled = false;
+  $("expand_btn").disabled = false;
   $("spinner").hidden = true;
   btn.querySelector("span").textContent = "태그 생성하기";
 }
@@ -57,8 +58,8 @@ function buildRequest() {
     include_phrases: $("include_phrases").checked,
   };
   if (!payload.prompt) return { error: "이미지 묘사를 입력해주세요." };
-  // 창작 모드: 같은 엔드포인트에 플래그만 붙인다. 서버가 입력을 구체적인 장면으로 다시 쓴 뒤 기본 파이프라인에 넣는다.
-  if (state.mode === "creative") payload.creative = true;
+  // 장면 채우기를 거친 입력이면 그 요청 id 를 같이 보낸다(서버는 로그에만 남긴다. 직접 쓴 입력과 구분하려는 것).
+  if (state.expand) payload.expand_id = state.expand.id;
   return { url: "/api/generate", payload };
 }
 
@@ -83,6 +84,7 @@ export async function generateTags() {
   $("results_container").hidden = true;
   $("empty_state").hidden = false;
   btn.disabled = true;
+  $("expand_btn").disabled = true;   // 생성 중에는 장면 채우기를 막는다(같은 IP 동시 요청은 서버가 거절한다)
   $("spinner").hidden = false;
   btnText.textContent = "생성 준비 중...";
 
