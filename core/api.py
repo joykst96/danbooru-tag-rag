@@ -32,7 +32,7 @@ from . import genlog
 from .exceptions import LLMError
 from .config import (
     PROJECT_ROOT, TAGS_CSV_PATH, DEFAULT_TOP_K, CATEGORY_LABELS,
-    MAIN_VARIANT, GEMMA2_LOCAL_NAME,
+    MAIN_VARIANT, GEMMA2_LOCAL_NAME, EXPAND_SEPARATE_QUEUE,
 )
 
 logging.basicConfig(
@@ -53,13 +53,24 @@ logger = logging.getLogger(__name__)
 #
 # 티켓 방식: 도착 시 번호 발급(next++). serving 이 내 번호와 같아질 때까지 대기.
 # 처리 끝나면 serving 을 다음으로 넘긴다. 순서 보장 + 동시 1개 보장.
+#
+# 줄은 두 개다(2026-11-26): 생성 줄(generate, generate_split)과 장면 채우기 줄(expand). 줄마다 동시 1개.
+# 채우기는 2초짜리라 생성(10~40초) 뒤에 세우면 기다리는 시간이 대부분이다. 나누면 LLM 에 "생성 1 + 채우기 1"이 같이 들어간다.
+#   x300 실측(벤치 gen_test/e18_queue, 채우기가 쉬지 않고 들어오는 최악): 생성 10.7 → 15.2초, 긴 생성(조각 22~30) 약 37 → 56초,
+#   채우기 2.0 → 3.9초(긴 생성의 선택 단계와 겹치면 드물게 20초). 오류 0. 겹친 채우기 1건당 생성 +1.3초쯤.
+#   채우기를 2건 이상 동시에 넣는 것, 고급 모드와 겹치는 것은 재지 않았다 → 채우기 줄도 동시 1개로 둔다.
+# 같은 IP 중복 차단(_active_ips)은 두 줄이 같이 쓴다. 한 사람이 생성과 채우기를 동시에 돌리지는 못한다(남의 생성 뒤에서 안 기다릴 뿐).
+# 환경변수 EXPAND_SEPARATE_QUEUE=off 면 채우기도 생성 줄에 선다(11-26 이전 동작, 재배포 없이 되돌리는 용도).
 import asyncio as _asyncio
 import time as _time
 
-_gen_lock = _asyncio.Lock()           # next/serving 갱신 보호
+_gen_lock = _asyncio.Lock()           # next/serving 갱신 보호 (두 줄이 같이 쓴다)
 _gen_state = {"next": 0, "serving": 1}  # 발급 카운터 / 현재 처리할 번호
 _left_tickets: set[int] = set()        # 차례가 오기 전에 떠난(연결 끊김) 번호 — serving 이 건너뛴다
 _active_ips: set[str] = set()          # 큐 대기 또는 처리 중인 클라이언트 IP
+# 줄 = (상태, 떠난 번호). 아래 함수들은 줄을 인자로 받고, 안 주면 생성 줄이다(생성 쪽 호출부는 그대로).
+_GEN_QUEUE = (_gen_state, _left_tickets)
+_EXPAND_QUEUE: tuple[dict, set[int]] = ({"next": 0, "serving": 1}, set())
 
 
 def _ms_since(t: float) -> int:
@@ -122,38 +133,41 @@ async def _release_ip(ip: str) -> None:
         _active_ips.discard(ip)
 
 
-async def _take_ticket() -> int:
+async def _take_ticket(q=_GEN_QUEUE) -> int:
+    state, _ = q
     async with _gen_lock:
-        _gen_state["next"] += 1
-        return _gen_state["next"]
+        state["next"] += 1
+        return state["next"]
 
 
-def _ahead(my: int) -> int:
+def _ahead(my: int, q=_GEN_QUEUE) -> int:
     """티켓 my 앞에 남은 인원(처리 중 포함, 떠난 번호 제외)."""
-    serving = _gen_state["serving"]
-    return max(0, my - serving - sum(1 for t in _left_tickets if serving <= t < my))
+    state, left = q
+    serving = state["serving"]
+    return max(0, my - serving - sum(1 for t in left if serving <= t < my))
 
 
-def _waiting_count(my: int) -> int:
+def _waiting_count(my: int, q=_GEN_QUEUE) -> int:
     """티켓 my 기준 대기 인원(자기 포함). my==serving 이면 1(바로 나)."""
-    return _ahead(my) + 1
+    return _ahead(my, q) + 1
 
 
-async def _leave_queue(my: int, started: bool) -> None:
+async def _leave_queue(my: int, started: bool, q=_GEN_QUEUE) -> None:
     """
     요청이 끝날 때(성공·실패·연결끊김) 부른다.
     처리 중이었거나 막 차례가 온 요청만 serving 을 넘기고, 차례 전에 떠난 요청은 번호만 표시해 둔다.
     2026-11-12 이전에는 대기 중에 끊긴 요청도 serving 을 올려서, 뒤 번호가 먼저 끊기면 앞 대기자가
     처리 중인 요청과 동시에 시작했다(동시 1개 보장 깨짐, 재현 확인).
     """
+    state, left = q
     async with _gen_lock:
-        if started or _gen_state["serving"] == my:
-            _gen_state["serving"] += 1
-            while _gen_state["serving"] in _left_tickets:   # 이미 떠난 번호는 건너뛴다
-                _left_tickets.discard(_gen_state["serving"])
-                _gen_state["serving"] += 1
+        if started or state["serving"] == my:
+            state["serving"] += 1
+            while state["serving"] in left:   # 이미 떠난 번호는 건너뛴다
+                left.discard(state["serving"])
+                state["serving"] += 1
         else:
-            _left_tickets.add(my)
+            left.add(my)
 
 
 def _error_event(e: BaseException, record: dict | None = None) -> str:
@@ -185,11 +199,11 @@ def _report_event(record: dict) -> str:
                       ensure_ascii=False) + "\n"
 
 
-async def _wait_for_turn(my: int):
-    """티켓 my 차례가 올 때까지 대기번호를 실시간 yield (generate/generate_split 공유)."""
+async def _wait_for_turn(my: int, q=_GEN_QUEUE):
+    """티켓 my 차례가 올 때까지 대기번호를 실시간 yield (generate/generate_split 은 생성 줄, expand 는 채우기 줄)."""
     notified = None
-    while _gen_state["serving"] < my:
-        ahead = _ahead(my)
+    while q[0]["serving"] < my:
+        ahead = _ahead(my, q)
         if ahead != notified:
             notified = ahead
             yield json.dumps(
@@ -445,7 +459,8 @@ async def generate(req: GenerateRequest, request: Request):
 # ---------------------------------------------------------------------------
 # 화면의 "장면 채우기" 버튼. 다시 쓴 문장을 입력칸에 넣어 주고, 사용자가 고친 뒤 기본 모드로 생성한다.
 # 예전 창작 모드(creative 플래그)와 같은 확장 호출(pipeline_creative.expand)을 쓰고, 뒤쪽 파이프라인은 돌리지 않는다.
-#   - LLM 을 쓰므로 생성과 같은 대기열·IP 중복 차단을 탄다. 그래서 응답도 대기번호를 보낼 수 있는 NDJSON 이다.
+#   - 대기열은 생성과 따로다(채우기끼리만 순서대로, 동시 1개. 근거는 맨 위 대기열 주석). IP 중복 차단은 생성과 같이 쓴다.
+#     줄을 서므로 응답도 대기번호를 보낼 수 있는 NDJSON 이다.
 #   - 확장이 실패하면(fallback) 원문을 돌려주지 않고 오류 이벤트를 보낸다. 입력칸을 같은 글로 덮어쓰면 된 것처럼 보인다.
 #   - 파일 로그에 mode="expand" 로 남는다(input=원문, trace.expand=다시 쓴 문장·시드). 태그·자연어는 비어 있다.
 #     이어지는 생성 요청은 mode="basic" 이고 request.expand_id 로 이 레코드와 이어진다.
@@ -470,8 +485,10 @@ async def expand_scene(req: ExpandRequest, request: Request):
 
         rid = genlog.new_request_id()
         t0 = _time.monotonic()
-        my = await _take_ticket()
-        genlog.console_log_request(mode, _waiting_count(my), req_id=rid)
+        # 어느 줄에 설지는 요청마다 본다(스위치를 끄면 생성 줄).
+        q = _EXPAND_QUEUE if EXPAND_SEPARATE_QUEUE else _GEN_QUEUE
+        my = await _take_ticket(q)
+        genlog.console_log_request(mode, _waiting_count(my, q), req_id=rid)
         user_input = req.prompt.strip()
         _trace: dict = {}
         _timing: dict = {"stages": {}}
@@ -490,7 +507,7 @@ async def expand_scene(req: ExpandRequest, request: Request):
 
         started = False
         try:
-            async for w in _wait_for_turn(my):
+            async for w in _wait_for_turn(my, q):
                 yield w
             started = True
             _timing["queue"] = _ms_since(t0)
@@ -523,7 +540,7 @@ async def expand_scene(req: ExpandRequest, request: Request):
             yield _error_event(e)
         finally:
             _log("aborted")
-            await _leave_queue(my, started)
+            await _leave_queue(my, started, q)
             await _release_ip(client_ip)
 
     return StreamingResponse(

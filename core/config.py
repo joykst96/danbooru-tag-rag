@@ -142,3 +142,7 @@ LLM_THINKING_ENABLED = os.environ.get("LLM_THINKING", "off").lower() not in (
 #   (실측: gemma4 26B A4B IQ4_XS, 벤치 2026-11-05)
 LLM_SEED = int(os.environ.get("LLM_SEED", "1234"))
 LLM_CACHE_PROMPT = os.environ.get("LLM_CACHE_PROMPT", "on").lower() not in ("off", "false", "0", "no", "")
+
+# 장면 채우기(/api/expand)를 생성과 다른 줄에 세울지. 기본 켬. 끄면(off/0) 생성과 한 줄에 선다(2026-11-26 이전 동작).
+# 근거와 x300 실측은 api.py 의 대기열 주석.
+EXPAND_SEPARATE_QUEUE = os.environ.get("EXPAND_SEPARATE_QUEUE", "on").lower() not in ("off", "false", "0", "no", "")
