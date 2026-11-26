@@ -166,6 +166,102 @@ def merge_modifier_units(units: list[dict]) -> list[dict]:
     return out
 
 
+# 뜻이 얇은 낱말만 남은 조각 합치기 (2026-11-26, 벤치 gen_test/e19_binding).
+# 분해가 배경·공간·얼굴·공중·한 손 같은 낱말을 혼자 조각으로 떼면, 그 조각이 낱말만 같은 엉뚱한 태그를 고르거나
+# 맞는 태그가 없어 구로 남았다. 운영 로그(11-11~12, 성인물 아닌 92건)에서 본 예:
+#   "공중에서 낙하하는"        -> [공중][낙하]        -> levitation + freefall   (떠 있음 + 떨어짐)
+#   "얼굴은 완전히 대칭"        -> [얼굴][대칭]        -> long_face + symmetry
+#   "배경은 연한 그레이 색"     -> [연한 그레이 색][배경] -> grey_background + wavy_background
+#   "한 손으로 볼 꼬집기"       -> [한 손][볼을 꼬집음]  -> single_hand + cheek_pinching
+# 분해 프롬프트로 묶는 길은 11-09 에 시험해 보류했다(회수 188 -> 181, 벤치 e13_precision/held). 위의 수식어 합치기와 같은 식으로 코드에서 합친다.
+#   - 영어 표기가 아래 낱말 하나뿐인 조각만 대상이다(one hand, the background 처럼 관사·수사만 붙은 것 포함).
+#   - 원문에서 가까운 이웃 조각에 합친다: 공백을 뺀 글자로 _THIN_MAX_GAP 이내, 사이에 쉼표·마침표가 없을 것.
+#     앞뒤 모두 있으면 더 가까운 쪽, 같으면 뒤쪽. 합친 조각의 ko·en 은 원문 순서대로 잇는다.
+#   - 가까운 이웃이 없으면 그대로 둔다("..., 빛, ..."처럼 혼자 한 구절이면 그 자체가 내용이다).
+#   - 이웃이 머리·눈 조각이면 합치지 않는다(분해 규칙 1).
+# 리허설(로컬 LLM): 로그의 조각을 되살린 15건에서 엉뚱한 태그 8 -> 1, 이웃의 맞는 태그 손실 0, 대조군 3건 그대로.
+#   평가셋 기본모드 44문장 개념 188 -> 188, 인원수·구 수 그대로, 114건 중 얇은 낱말 조각이 있던 3건만 달라짐.
+# 알고 둔 것: 조각 구성이 바뀌면 선택 호출이 조금 흔들려 무관한 조각의 태그가 달라질 수 있다(15건 중 2건).
+#   부사 구(exultant), 두 낱말 이상의 꾸밈(small stature), 관계 구는 다루지 않는다.
+# 이 어휘는 코드 후처리용이다. 분해 프롬프트에는 넣지 않는다.
+_THIN_WORDS = set("""
+background backdrop space place area spot scene setting surroundings view
+air midair
+face body hand hands
+light lighting
+look style outfit clothes clothing appearance color colour shape form
+""".split())
+_THIN_FILLER = {"a", "an", "the", "one", "both", "two", "single", "of", "in"}
+_THIN_MAX_GAP = 6
+_THIN_DELIM = set(",.;!?\n·，。")
+
+
+def _thin_only(en: str) -> bool:
+    w = [x for x in re.split(r"[\s_\-]+", en.lower().strip()) if x and x not in _THIN_FILLER]
+    return len(w) == 1 and w[0] in _THIN_WORDS
+
+
+def _squash(s: str) -> str:
+    return re.sub(r"[ \t\r]+", "", s)
+
+
+def _locate_unit(t: str, ko: str) -> tuple[int, int] | None:
+    """원문(공백 뺀 것)에서 조각의 자리 (시작, 끝). 통째로 없으면 앞 두 글자로 찾는다(분해가 어미를 다듬는 경우). 없으면 None."""
+    k = _squash(ko)
+    if not k:
+        return None
+    p = t.find(k)
+    if p >= 0:
+        return p, p + len(k)
+    if len(k) >= 2:
+        p = t.find(k[:2])
+        if p >= 0:
+            return p, p + 2
+    return None
+
+
+def merge_thin_units(units: list[dict], text: str) -> list[dict]:
+    """뜻이 얇은 낱말뿐인 조각을 원문에서 가까운 이웃 조각에 합친다(위 설명). 합칠 것이 없으면 그대로, 순서 유지."""
+    if not any(_thin_only(u["en"]) for u in units):
+        return units
+    t = _squash(text)
+    spans = [_locate_unit(t, u["ko"]) for u in units]
+    merged_into: dict[int, list[int]] = {}
+    gone: set[int] = set()
+    for i, u in enumerate(units):
+        if not _thin_only(u["en"]) or spans[i] is None:
+            continue
+        s, e = spans[i]
+        best = None
+        for j, v in enumerate(units):
+            if j == i or j in gone or spans[j] is None or _thin_only(v["en"]) or _MOD_SKIP_NEXT.search(v["en"].lower()):
+                continue
+            s2, e2 = spans[j]
+            if s2 >= e:
+                gap, between, after = s2 - e, t[e:s2], True
+            elif e2 <= s:
+                gap, between, after = s - e2, t[e2:s], False
+            else:
+                continue        # 겹침: 같은 자리를 가리키는 조각
+            if gap > _THIN_MAX_GAP or any(c in _THIN_DELIM for c in between):
+                continue
+            key = (gap, 0 if after else 1)
+            if best is None or key < best[0]:
+                best = (key, j)
+        if best is not None:
+            merged_into.setdefault(best[1], []).append(i)
+            gone.add(i)
+    out = []
+    for j, v in enumerate(units):
+        if j in gone:
+            continue
+        if j in merged_into:
+            parts = sorted(merged_into[j] + [j], key=lambda k: spans[k][0])
+            v = {**v, "ko": " ".join(units[k]["ko"] for k in parts), "en": " ".join(units[k]["en"] for k in parts)}
+        out.append(v)
+    return out
+
+
 # 인물 없는 장면 → no_humans (2026-11-08 운영 로그 표본 e10: "사람은 아무도 없고"(n=63), "인물이 없음"(n=64)이라고
 # 써도 빠졌다. 분해가 이런 말을 '시각 의미 없는 말'로 버려 조각이 안 남는다. 옛 파이프라인(운영)은 붙였다.)
 # 인원 0 이고 캐릭터가 없을 때만 본다. 둘 중 하나면 붙인다.
@@ -429,7 +525,7 @@ async def describe(text: str, variant: str = MAIN_VARIANT, strip_names: list[str
     dec = await decompose(text)
     name_keys = {search_mod.norm_name(n) for n in (strip_names or [])} - {""}
     units = []
-    for u in merge_modifier_units(drop_counted_people(to_units(dec.get("units")), dec)[0]):
+    for u in merge_thin_units(merge_modifier_units(drop_counted_people(to_units(dec.get("units")), dec)[0]), text):
         ko = search_mod.strip_names_from_text(u["ko"], strip_names).strip() if strip_names else u["ko"]
         if ko and search_mod.norm_name(u["en"]) not in name_keys:
             units.append({"ko": " ".join(ko.split()), "en": u["en"]})
@@ -524,7 +620,7 @@ async def stream_structured_pipeline(
     units, dropped_people = drop_counted_people(to_units(dec.get("units")), dec)
     if dropped_people:
         logger.info(f"structured 사람 낱말 조각 제외(인원수로 셈): {[u['ko'] + '/' + u['en'] for u in dropped_people]}")
-    units = merge_modifier_units(units)
+    units = merge_thin_units(merge_modifier_units(units), korean_prompt)
     count = count_tags(dec)
     logger.info(f"structured 분해: 인원={count} 캐릭터={[c['ko'] for c in chars]} 조각={[u['ko'] + '/' + u['en'] for u in units]}")
     yield {"stage": "korean", "status": "한국어 키워드 추출 완료",
