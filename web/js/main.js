@@ -5,7 +5,7 @@ import { initTooltip } from "./tooltip.js";
 import { acEnsureLoaded, setOnTagDataBuilt } from "./tag-data.js";
 import { makeAutocomplete } from "./autocomplete.js";
 import {
-  setMode, addCharBlock, setNlTone, togglePoolCat, bindSliderValue, setRandomPlaceholder,
+  setMode, addCharBlock, setNlTone, togglePoolCat, bindSliderValue, setRandomPlaceholder, syncNlOnly,
 } from "./input-form.js";
 import {
   setArtistPrefix, setFixedPos, setFixedPriority, onQualityInput, renderQualityBadges, addArtistRow,
@@ -34,6 +34,7 @@ on($("prompt"), "input", onPromptInput);
 on($("add_char_btn"), "click", () => addCharBlock());
 each("#nl_tone_group .tone-btn", (b) => on(b, "click", () => setNlTone(b.dataset.tone)));
 each("#search_pool_categories .cat-toggle", (b) => on(b, "click", () => togglePoolCat(b)));
+on($("nl_only"), "change", syncNlOnly);
 on($("replace_underscores"), "change", updatePromptDisplay);
 on($("escape_parentheses"), "change", updatePromptDisplay);
 each("#weight_syntax_group .seg-btn", (b) => on(b, "click", () => setWeightSyntax(b)));
@@ -82,6 +83,7 @@ each(".copy-btn[data-copy]", (b) => on(b, "click", () => copyToClipboard(b.datas
 on($("copy_all_btn"), "click", copyAll);
 
 // ── 초기 상태 ──
+syncNlOnly();   // 브라우저가 새로고침 때 스위치 값을 되살린 경우에도 화면을 맞춘다
 setRandomPlaceholder();
 addArtistRow();
 renderQualityBadges();

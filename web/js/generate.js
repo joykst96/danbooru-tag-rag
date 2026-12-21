@@ -1,7 +1,7 @@
 // 태그 생성: 입력 수집 → /api/generate(_split) NDJSON 스트림 → 진행 상태·대기열 표시 → 결과 누적·렌더.
 import { state, $, escapeHtml } from "./state.js";
 import { streamNdjson } from "./api.js";
-import { collectCharacters, getSearchPoolCategories } from "./input-form.js";
+import { collectCharacters, getSearchPoolCategories, isNlOnly, generateLabel } from "./input-form.js";
 import { displayResults } from "./results.js";
 import { acEnsureLoaded } from "./tag-data.js";
 import { setReport, clearReport } from "./report.js";
@@ -28,7 +28,7 @@ function resetButton() {
   btn.disabled = false;
   $("expand_btn").disabled = false;
   $("spinner").hidden = true;
-  btn.querySelector("span").textContent = "태그 생성하기";
+  btn.querySelector("span").textContent = generateLabel();
 }
 
 // 요청 본문. 입력이 비었으면 오류 문구를 돌려준다.
@@ -58,6 +58,8 @@ function buildRequest() {
     include_phrases: $("include_phrases").checked,
   };
   if (!payload.prompt) return { error: "이미지 묘사를 입력해주세요." };
+  // 자연어만: 서버가 분해·검색·선택을 건너뛰고 자연어 이벤트 하나만 보낸다(태그·키워드 상자는 뜨지 않는다).
+  if (isNlOnly()) payload.nl_only = true;
   // 장면 채우기를 거친 입력이면 그 요청 id 를 같이 보낸다(서버는 로그에만 남긴다. 직접 쓴 입력과 구분하려는 것).
   if (state.expand) payload.expand_id = state.expand.id;
   return { url: "/api/generate", payload };

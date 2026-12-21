@@ -113,7 +113,13 @@
 
           <!-- 5. 출력 형식 옵션 -->
           <div class="option-list">
-            <div class="checkbox-container">
+            <!-- 자연어만(기본 모드 전용): 태그 검색을 건너뛰고 자연어 프롬프트만 만든다(요청 nl_only). 켜면 태그 쪽 설정은 숨는다(input-form.js syncNlOnly). -->
+            <div class="checkbox-container" id="nl_only_row">
+              <input type="checkbox" class="switch" id="nl_only" />
+              <label for="nl_only">자연어만 만들기</label>
+              <span class="help">태그 검색을 건너뛰어 빠릅니다. 이미 태그를 갖고 있을 때 쓰세요</span>
+            </div>
+            <div class="checkbox-container" id="include_phrases_row">
               <input type="checkbox" class="switch" id="include_phrases" checked />
               <label for="include_phrases">맞는 태그가 없을 때 영어 구로 넣기</label>
               <span class="help">끄면 Danbooru 태그만 남습니다 (다음 생성부터)</span>

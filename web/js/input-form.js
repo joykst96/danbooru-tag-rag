@@ -60,13 +60,34 @@ export function setMode(mode) {
   $("split_input").hidden = !isSplit;
   $("mode_basic_btn").classList.toggle("active", mode === "basic");
   $("mode_split_btn").classList.toggle("active", isSplit);
-  // 검색 범위는 기본 모드 전용(고급 모드는 백엔드가 4-step 본선/cat3·4 검색 사용).
-  const srs = $("search_range_section");
-  if (srs) srs.hidden = isSplit;
+  // 검색 범위·자연어만 스위치는 기본 모드 전용(고급 모드는 백엔드가 4-step 본선/cat3·4 검색 사용). 표시는 syncNlOnly 가 맞춘다.
+  syncNlOnly();
   // 고급 모드 첫 진입 시 인물칸 1개 자동 생성
   if (isSplit && document.querySelectorAll("#char_blocks .char-block").length === 0) {
     addCharBlock();
   }
+}
+
+// ── 자연어만 (기본 모드 전용) ──
+// 켜면 분해·태그 검색·선택을 건너뛰고 자연어 프롬프트만 만든다(요청 nl_only). 태그를 이미 갖고 있는 사람용.
+export function isNlOnly() {
+  return state.mode === "basic" && $("nl_only").checked;
+}
+export function generateLabel() {
+  return isNlOnly() ? "자연어 생성하기" : "태그 생성하기";
+}
+// 스위치·모드가 바뀔 때 화면을 맞춘다: 태그를 만들지 않으므로 태그 쪽 설정(검색 범위, 영어 구)을 숨긴다.
+// 단어형+ 는 확정된 태그가 못 담은 것만 구로 내는 톤이라 태그가 없는 이 모드에서는 고를 수 없게 한다.
+export function syncNlOnly() {
+  const on = isNlOnly();
+  const isSplit = state.mode === "split";
+  $("nl_only_row").hidden = isSplit;
+  $("search_range_section").hidden = isSplit || on;
+  $("include_phrases_row").hidden = on;
+  document.querySelector('#nl_tone_group .tone-btn[data-tone="phrase"]').hidden = on;
+  if (on && state.nlTone === "phrase") setNlTone("rich");
+  const btn = $("generate_btn");
+  if (!btn.disabled) btn.querySelector("span").textContent = generateLabel();
 }
 
 // ── 인물칸 ──

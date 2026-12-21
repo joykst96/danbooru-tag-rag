@@ -27,6 +27,7 @@ from .embeddings import EmbeddingManager
 from . import search as search_mod
 from .pipeline_structured import stream_structured_pipeline, strip_weight_syntax
 from .pipeline_creative import stream_creative_pipeline, expand
+from .pipeline_nl_only import stream_nl_only_pipeline
 from .pipeline_split import stream_split_pipeline, CharBlock
 from . import genlog
 from .exceptions import LLMError
@@ -267,6 +268,11 @@ class GenerateRequest(BaseModel):
         description="창작 모드: 짧거나 막연한 입력을 구체적인 장면 묘사로 다시 쓴 뒤 기본 파이프라인에 넣는다. "
                     "화면은 2026-11-26 부터 /api/expand(장면 채우기)를 쓰고 이 플래그를 보내지 않는다. API 호환용으로 남긴다",
     )
+    nl_only: bool = Field(
+        default=False,
+        description="자연어만: 분해·태그 검색·선택을 건너뛰고 입력에서 바로 자연어 프롬프트만 만든다(pipeline_nl_only). "
+                    "이미 태그를 갖고 있고 자연어만 필요한 입력용. 태그는 비어서 나간다. creative 와 같이 오면 이쪽이 우선한다",
+    )
     expand_id: str | None = Field(
         default=None, max_length=32,
         description="이 입력이 장면 채우기(/api/expand)를 거쳐 온 것이면 그 요청의 id. 로그에만 남는다"
@@ -316,8 +322,8 @@ class GenerateSplitRequest(BaseModel):
 @app.post("/api/generate")
 async def generate(req: GenerateRequest, request: Request):
     client_ip = _client_ip(request)
-    # 창작 모드는 같은 엔드포인트의 플래그다. 로그·콘솔에는 모드 "creative" 로 남겨 기본 모드와 따로 센다.
-    mode = "creative" if req.creative else "basic"
+    # 창작 모드·자연어만 모드는 같은 엔드포인트의 플래그다. 로그·콘솔에는 모드 "creative" / "nl_only" 로 남겨 기본 모드와 따로 센다.
+    mode = "nl_only" if req.nl_only else "creative" if req.creative else "basic"
 
     async def stream():
         if not req.prompt.strip():
@@ -375,17 +381,21 @@ async def generate(req: GenerateRequest, request: Request):
             t_turn = _time.monotonic()
 
             # 내 차례 — 단계별 스트리밍 (korean → english → final → nl). 창작 모드는 맨 앞에 expand 가 하나 더 온다.
-            _cats = set(req.search_categories) if req.search_categories else None
-            _pipeline = stream_creative_pipeline if req.creative else stream_structured_pipeline
-            _events = _pipeline(
-                req.prompt,
-                variant=MAIN_VARIANT,
-                generate_nl=True,
-                search_categories=_cats,
-                nl_tone=req.nl_tone,
-                nl_temperature=req.nl_temperature,
-                include_phrases=req.include_phrases,
-            )
+            # 자연어만 모드는 nl 이벤트 하나만 온다(태그·키워드 이벤트 없음 → _final_tags 는 빈 채로 기록된다).
+            if req.nl_only:
+                _events = stream_nl_only_pipeline(req.prompt, nl_tone=req.nl_tone, nl_temperature=req.nl_temperature)
+            else:
+                _cats = set(req.search_categories) if req.search_categories else None
+                _pipeline = stream_creative_pipeline if req.creative else stream_structured_pipeline
+                _events = _pipeline(
+                    req.prompt,
+                    variant=MAIN_VARIANT,
+                    generate_nl=True,
+                    search_categories=_cats,
+                    nl_tone=req.nl_tone,
+                    nl_temperature=req.nl_temperature,
+                    include_phrases=req.include_phrases,
+                )
             async for ev in _events:
                 stage = ev["stage"]
                 d = ev["data"]

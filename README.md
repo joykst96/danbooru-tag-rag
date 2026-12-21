@@ -28,6 +28,7 @@ and a local LLM (llama.cpp). Tags that are not in the database never reach the o
 - **기본 모드**: 한 문장을 통째로 넣습니다.
 - **장면 채우기**(기본 모드 입력칸 오른쪽 위 버튼): 짧거나 막연한 입력("따뜻한 분위기", "무협")을 구체적인 장면 문장으로 다시 써서 입력칸에 넣습니다. 비워 두고 누르면 무작위 장면이 나옵니다. 문장을 고친 뒤 태그를 생성하고, 마음에 안 들면 다시 뽑거나 원래 입력으로 되돌립니다. 이미 자세히 쓴 묘사는 누르지 않는 쪽이 더 정확합니다.
 - **고급(분할) 모드**: 인물칸 여러 개와 배경칸 하나로 나눠 넣습니다. 다인물 장면에서 인물이 섞이지 않습니다. 인물칸마다 캐릭터를 DB에서 찾을지, DB에 없는 이름을 그대로 쓸지(패스스루), 오리지널로 둘지 고릅니다.
+- **자연어만**(기본 모드 옵션): 태그 검색을 건너뛰고 자연어 프롬프트만 만듭니다. 이미 태그를 갖고 있을 때 씁니다. 태그를 수십 개 나열한 입력이 40초대에서 5초 안팎으로 줄어듭니다.
 - **자연어 톤**: 묘사적 / 담백 / 단어형+(짧은 영어 구 나열) 중에서 고릅니다.
 - **출력 편집**: 가중치 표기(로컬 `(tag:1.2)` / NAI `1.2::tag::`), 퀄리티·작가 고정 태그, 결과 태그 직접 편집, 뱃지 휠로 가중치 조절을 지원합니다.
 - **직접 검색**: 단어 하나로 태그 DB를 바로 찾아봅니다(UI 우측 패널, `/api/direct_search`).
@@ -84,6 +85,7 @@ Both are blocked by construction. The sentence is split into one-concept units, 
 - **Basic mode**: one sentence in.
 - **Creative mode**: turns a short or vague input ("a warm mood", "something wuxia, your call") into a concrete scene first, then into tags. Generating again gives a different scene. For an already detailed description, basic mode is more accurate.
 - **Advanced split mode**: per-character fields plus one background field, so characters don't mix in multi-person scenes. Each character is looked up in the DB, passed through verbatim, or marked original.
+- **Natural language only** (basic-mode option): skips tag retrieval and writes only the natural-language prompt. For inputs that already are tag lists; a list of a few dozen tags drops from 40-odd seconds to about 5.
 - **Natural-language tone**: descriptive / plain / phrase+ (short comma-separated phrases).
 - **Output editing**: local `(tag:1.2)` or NAI `1.2::tag::` weight syntax, fixed quality/artist tags, editable result tags, wheel-adjustable weights.
 - **Direct search**: look up the tag DB with a single word (right panel, `/api/direct_search`).

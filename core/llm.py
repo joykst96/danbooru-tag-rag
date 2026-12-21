@@ -366,12 +366,15 @@ async def generate_nl_prompt(
     keywords: list[str],
     temperature: float | None = None,
     tone: str | None = None,
+    strict: bool = False,
 ) -> str:
     """
     [자연어 생성] Anima용 자연어 영어 프롬프트.
 
     tone: rich(기존)/plain(담백). {TONE_RULES} 슬롯에 룰 주입.
     temperature: None 이면 톤별 권장 온도 사용. 값이 오면(UI 슬라이더 등) 그 값 우선.
+    strict: True 면 호출 실패나 빈 응답을 LLMError 로 올린다(자연어만 모드: 자연어가 유일한 결과라 빈 채로 끝내면 안 된다).
+            기본 False 는 기존 동작 그대로 빈 문자열을 돌려준다.
     """
     preset = _tone(tone)
     temp = preset["temperature"] if temperature is None else temperature
@@ -379,9 +382,14 @@ async def generate_nl_prompt(
     user = f"Korean intent: {korean_prompt}\nKeywords: {', '.join(keywords)}"
     try:
         content = await _call(system, user, temp)
-        return _strip_markdown(content)
+        text = _strip_markdown(content)
     except LLMError:
+        if strict:
+            raise
         return ""  # 자연어는 보조 수단이라 실패해도 전체를 막지 않음
+    if strict and not text:
+        raise LLMError("LLM 응답 본문 없음 (자연어)")
+    return text
 
 
 async def select_character_and_series(

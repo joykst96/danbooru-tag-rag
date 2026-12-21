@@ -11,7 +11,7 @@ import { doCopy } from "./clipboard.js";
 import { hideTooltip } from "./tooltip.js";
 
 const STATUS_LABEL = { ok: "완료", error: "오류" };
-const MODE_LABEL = { basic: "기본", split: "고급 (인물 분할)", creative: "창작" };
+const MODE_LABEL = { basic: "기본", split: "고급 (인물 분할)", creative: "창작", nl_only: "자연어만" };
 const TONE_LABEL = { rich: "묘사적", plain: "담백", phrase: "단어형+" };
 const CAT_LABEL = { 0: "일반", 1: "작가", 3: "작품", 4: "캐릭터", 5: "메타" };
 // 서버 단계 키 → 화면 이름. 분해는 한국어·영어 조각을 한 번에 내므로 english 는 길이 0 이라 표시되지 않는다.
@@ -58,11 +58,14 @@ function renderSettings(r) {
     ["자연어 톤", esc(TONE_LABEL[q.nl_tone] || TONE_LABEL.rich)],
     ["자연어 온도", q.nl_temperature == null ? "톤 권장값" : esc(q.nl_temperature)],
   ];
-  if (r.mode !== "split") {
-    const cats = q.search_categories && q.search_categories.length ? q.search_categories : [0];
-    rows.push(["태그 검색 범위", esc(cats.map((c) => CAT_LABEL[c] ?? c).join(", "))]);
+  // 자연어만 모드는 태그를 만들지 않으므로 태그 쪽 설정은 적지 않는다
+  if (r.mode !== "nl_only") {
+    if (r.mode !== "split") {
+      const cats = q.search_categories && q.search_categories.length ? q.search_categories : [0];
+      rows.push(["태그 검색 범위", esc(cats.map((c) => CAT_LABEL[c] ?? c).join(", "))]);
+    }
+    rows.push(["맞는 태그가 없을 때 영어 구", q.include_phrases === false ? "넣지 않음" : "넣음"]);
   }
-  rows.push(["맞는 태그가 없을 때 영어 구", q.include_phrases === false ? "넣지 않음" : "넣음"]);
   return section("설정", `<div class="rp-box">${kv(rows)}</div>`);
 }
 
@@ -186,7 +189,10 @@ function render() {
   const finalCls = (t) => (ac.ready && !tagInfo.has(t) ? "phrase" : "");
   let tagBody = chips(tags, finalCls);
   if (dropped.length) tagBody += `<div class="rp-sub-row"><span class="rp-sub">사전에 없어 버린 태그</span>${chips(dropped, () => "del")}</div>`;
-  h += section(`최종 태그 (${tags.length})`, `<div class="rp-box">${tagBody}</div>`, tags.length ? copyBtn(tags.map(tagLabel).join(", ")) : "");
+  // 자연어만 모드는 태그 단계가 없다("최종 태그 (0) 없음"을 띄우면 실패한 것처럼 보인다)
+  if (r.mode !== "nl_only") {
+    h += section(`최종 태그 (${tags.length})`, `<div class="rp-box">${tagBody}</div>`, tags.length ? copyBtn(tags.map(tagLabel).join(", ")) : "");
+  }
 
   if (r.nl_prompt || r.status === "ok") {
     h += section("자연어", `<div class="rp-box rp-pre">${esc(r.nl_prompt) || NONE}</div>`, r.nl_prompt ? copyBtn(r.nl_prompt) : "");
