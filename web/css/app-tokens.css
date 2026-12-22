@@ -86,6 +86,8 @@
   --switch-track-off: var(--control-border);
   --switch-track-on: var(--color-accent-solid);
   --switch-knob: var(--color-bg-surface);
+  --switch-track-disabled: var(--color-bg-disabled);
+  --switch-knob-disabled: var(--color-fg-disabled);
   --switch-radius: var(--radius-pill);
   --switch-knob-radius: var(--radius-full);
   --switch-transition: background var(--transition-base), transform var(--transition-base);

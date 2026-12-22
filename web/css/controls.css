@@ -57,8 +57,19 @@ input[type="number"]:focus-visible {
   border-color: var(--input-border-focus);
   box-shadow: var(--focus-halo);
 }
-input:disabled {
-  opacity: 0.4;
+/* 비활성 입력창(고급 모드에서 출처가 "오리지널"일 때의 작품명·캐릭터명): 선을 장식선으로 낮추고 글자를 흐리게 한다
+   (테두리가 있는 컨트롤의 비활성 토큰). 전에는 opacity 0.4 로 통째로 흐렸다.
+   입력 예시(placeholder)는 숨긴다. 예시 색(--input-placeholder)이 비활성 글자색과 같은 값이라,
+   남겨 두면 비운 채 잠긴 칸이 입력할 수 있는 칸처럼 보인다. */
+input[type="text"]:disabled,
+input[type="number"]:disabled {
+  color: var(--control-fg-disabled);
+  border-color: var(--control-border-disabled);
+  cursor: not-allowed;
+}
+input[type="text"]:disabled::placeholder,
+input[type="number"]:disabled::placeholder {
+  color: transparent;
 }
 
 /* 인물칸·고정태그 안의 입력: 카드(--card-bg) 위라 표면색으로 띄운다 */
@@ -164,9 +175,14 @@ input.switch:checked {
 input.switch:checked::after {
   transform: translateX(var(--switch-knob-size));
 }
+/* 비활성 스위치: 채운 컨트롤이라 채움 색을 비활성으로 바꾼다(켜짐·꺼짐은 손잡이 위치로 구분). 전에는 opacity 0.45.
+   지금 화면에는 스위치를 비활성으로 만드는 코드가 없다. */
 input.switch:disabled {
-  opacity: 0.45;
+  background: var(--switch-track-disabled);
   cursor: not-allowed;
+}
+input.switch:disabled::after {
+  background: var(--switch-knob-disabled);
 }
 
 /* ── 모드 토글 (기본/고급, 복사/Danbooru 열기) ── */
