@@ -1,5 +1,5 @@
 // 태그 생성: 입력 수집 → /api/generate(_split) NDJSON 스트림 → 진행 상태·대기열 표시 → 결과 누적·렌더.
-import { state, $, escapeHtml } from "./state.js";
+import { state, $ } from "./state.js";
 import { streamNdjson } from "./api.js";
 import { collectCharacters, getSearchPoolCategories, isNlOnly, generateLabel } from "./input-form.js";
 import { displayResults } from "./results.js";
@@ -81,8 +81,18 @@ export async function generateTags() {
   const btn = $("generate_btn");
   const btnText = btn.querySelector("span");
 
-  // 초기화
+  // 입력부터 확인한다. 보낼 것이 없으면 이전 결과·리포트를 건드리지 않는다.
   $("error_msg").hidden = true;
+  const req = buildRequest();
+  if (req.error) {
+    showError(req.error);
+    return;
+  }
+
+  // 초기화. 서버가 요청을 받지 않으면(중복 거절·연결 실패) 이전 결과를 되살리려고 들고 있는다.
+  const previous = { result: state.result, report: state.report };
+  let accepted = false;   // 거절이 아닌 첫 줄을 받았는가
+  let ended = false;      // 끝까지 왔는가(거절·오류 이벤트, 또는 마지막 단계인 자연어 이벤트)
   $("results_container").hidden = true;
   $("empty_state").hidden = false;
   btn.disabled = true;
@@ -90,37 +100,28 @@ export async function generateTags() {
   $("spinner").hidden = false;
   btnText.textContent = "생성 준비 중...";
 
-  state.result = {};
+  state.result = null;
   clearReport();   // 이전 생성의 리포트는 새 요청을 누르는 순간 버린다(열려 있던 모달도 닫힌다)
   // 새 생성 시작: 편집 textarea 비움(이전 결과 잔류 방지)
   const fpEdit = $("final_prompt_edit");
   if (fpEdit) fpEdit.value = "";
 
-  const splitUnmatchedNames = [];
-  const note = $("unmatched_note");
-  if (note) { note.hidden = true; note.innerHTML = ""; }
-  const grid = $("char_grid_box");
-  if (grid) grid.hidden = true;
-
-  const req = buildRequest();
-  if (req.error) {
-    showError(req.error);
-    resetButton();
-    return;
-  }
   // 결과 뱃지 호버 설명용 태그 데이터. 생성(수 초)과 함께 받기 시작하고, 기다리지 않는다.
   acEnsureLoaded();
 
   try {
     await streamNdjson(req.url, req.payload, (chunk) => {
       if (chunk.status === "rejected" || chunk.reason === "duplicate_ip") {
+        ended = true;
         showDuplicateModal(chunk.message || "동일 IP로 처리 중인 작업이 있습니다.");
         return false;   // 스트림 중단
       }
+      accepted = true;
       // 이 요청의 리포트: 스트림의 마지막 줄(성공이면 따로 한 줄, 실패면 오류 이벤트)에 한 번 실려 온다.
       if (chunk.report) setReport(chunk.report);
       // 파이프라인 실패: 서버가 스트림을 끊지 않고 오류 이벤트를 보낸다(api.py _error_event)
       if (chunk.status === "error") {
+        ended = true;
         showError(chunk.message || "생성 중 오류가 발생했습니다.");
         return false;
       }
@@ -130,27 +131,26 @@ export async function generateTags() {
       }
       if (chunk.data && Object.keys(chunk.data).length > 0) {
         // 분할모드: 인물별 character 이벤트는 배열로 누적(그리드 + 미스 표시)
-        if (chunk.data.character) {
-          const ch = chunk.data.character;
-          if (!state.result) state.result = {};
-          if (!state.result.characters) state.result.characters = [];
-          state.result.characters.push(ch);
-          if (ch.name_unmatched && ch.name) {
-            splitUnmatchedNames.push(ch.name);
-            note.hidden = false;
-            note.innerHTML =
-              '<span class="name-unmatched-note">⚠ DB에 없는 캐릭터(태그 미검색, 자연어에만 이름 사용): ' +
-              splitUnmatchedNames.map(escapeHtml).join(", ") + "</span>";
-          }
-          delete chunk.data.character; // spread 대상에서 제외(이미 배열에 넣음)
-        }
-        state.result = { ...state.result, ...chunk.data };
+        const { character, ...data } = chunk.data;
+        const result = { ...state.result, ...data, nlTone: req.payload.nl_tone };
+        if (character) result.characters = [...(result.characters || []), character];
+        state.result = result;
         displayResults();
+        // 어느 모드든 자연어가 마지막 단계다(core/pipeline_*.py). 뒤에 리포트 한 줄이 더 올 수 있다.
+        if (data.english_prompt !== undefined) ended = true;
       }
     });
+    // 오류 없이 스트림만 닫힌 경우(서버 재시작 등). 그때까지 온 결과는 남겨 둔다.
+    if (!ended) showError("생성이 끝나기 전에 연결이 끊겼습니다. 다시 시도해 주세요.");
   } catch (err) {
     showError(err.message || "API 서버에 연결할 수 없습니다.");
   } finally {
+    $("queue_msg").hidden = true;   // 대기 중에 끊기면 "대기 중" 문구가 남는다
+    if (!accepted) {
+      state.result = previous.result;
+      displayResults();
+      if (previous.report) setReport(previous.report);
+    }
     resetButton();
   }
 }

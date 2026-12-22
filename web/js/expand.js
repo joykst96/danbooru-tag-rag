@@ -53,24 +53,29 @@ export async function expandScene() {
   $("error_msg").hidden = true;
   setBusy(true);
   label.textContent = "장면 만드는 중...";
+  let ended = false;   // 거절·오류·문장 중 하나라도 받았는가
   try {
     await streamNdjson("/api/expand", { prompt: source }, (chunk) => {
       if (chunk.status === "rejected" || chunk.reason === "duplicate_ip") {
+        ended = true;
         showDuplicateModal(chunk.message || "동일 IP로 처리 중인 작업이 있습니다.");
         return false;
       }
       if (chunk.status === "error") {
+        ended = true;
         showError(chunk.message || "장면을 만들지 못했습니다.");
         return false;
       }
       const scene = chunk.data && chunk.data.expanded_prompt;
       if (scene) {
+        ended = true;
         prompt.value = scene;
         state.expand = { source, scene, id: chunk.data.expand_id };
       } else if (chunk.status) {
         label.textContent = chunk.status;   // "대기 중... 앞에 N명"
       }
     });
+    if (!ended) showError("장면을 받기 전에 연결이 끊겼습니다. 다시 시도해 주세요.");
   } catch (err) {
     showError(err.message || "API 서버에 연결할 수 없습니다.");
   } finally {

@@ -9,7 +9,7 @@ import {
   fixedSlots, withFixedTags, parsePassthroughNames, renderQualityBadges, syncArtistWeightMin,
 } from "./fixed-tags.js";
 import { renderDirectDBResults } from "./direct-search.js";
-import { doCopy } from "./clipboard.js";
+import { doCopy, flashCopied } from "./clipboard.js";
 
 const EMPTY_HTML = (text) => `<span class="empty-note">${text}</span>`;
 
@@ -19,16 +19,22 @@ export function setWeightSyntax(btn) {
   setActiveIn("#weight_syntax_group .seg-btn", (b) => b === btn);
   syncArtistWeightMin();
   renderQualityBadges();   // 퀄리티 뱃지 표기 갱신
-  if (state.result && state.result.final_prompt) displayResults();
-  else if (state.nlPhraseString) renderNlPhraseBadges(state.nlPhraseString);
+  displayResults();
 }
 
 // 출력 형식 체크박스 변경
 export function updatePromptDisplay() {
-  if (state.result) displayResults();
+  displayResults();
   if (state.directResults) renderDirectDBResults();
 }
 
+// 단어형+ 로 만든 결과인가. 지금 고른 톤이 아니라 결과를 만든 톤으로 본다
+// (생성한 뒤 톤 버튼만 바꿔도 이미 나온 결과의 모양과 복사 내용은 그대로여야 한다).
+function isPhraseResult() {
+  return !!state.result && state.result.nlTone === "phrase";
+}
+
+// 결과를 state.result 로 다시 그린다. 결과가 없으면 아무것도 하지 않는다.
 export function displayResults() {
   if (!state.result) return;
   const data = state.result;
@@ -39,14 +45,14 @@ export function displayResults() {
 
   // 1. 자연어 프롬프트 처리
   const nlPromptBox = $("nl_prompt_box");
-  if (data.english_prompt) {
+  // 단어형+ 는 뱃지를 모두 지워 빈 문자열이 돼도 상자를 남긴다(안내 문구가 뜬다).
+  if (data.english_prompt || (isPhraseResult() && data.english_prompt !== undefined)) {
     nlPromptBox.hidden = false;
     // 단어형+(phrase)는 danbooru 그리드처럼 뱃지 + 휠 가중치로 렌더.
     // 그 외 톤(rich/plain)은 기존대로 평문 문장.
-    if (state.nlTone === "phrase") {
-      renderNlPhraseBadges(data.english_prompt);
+    if (isPhraseResult()) {
+      renderNlPhraseBadges();
     } else {
-      state.nlPhraseString = "";
       const nlEl = $("res_nl_prompt");
       nlEl.classList.remove("tag-list");
       nlEl.textContent = data.english_prompt;
@@ -54,10 +60,13 @@ export function displayResults() {
   } else {
     nlPromptBox.hidden = true;
   }
+  renderUnmatchedNote(data);
 
   // 2. 최종 단보루 프롬프트 처리
   const finalPromptBox = $("res_final_prompt").closest(".result-box");
-  if (data.final_prompt) {
+  // 빈 문자열(매칭 0개, 또는 사용자가 모두 지움)이면 상자를 남겨 편집칸에 다시 입력할 수 있게 한다.
+  // 값이 아예 없을 때(아직 안 옴, 자연어만 모드)만 숨긴다.
+  if (data.final_prompt !== undefined) {
     finalPromptBox.hidden = false;
     const finalContainer = $("res_final_prompt");
     finalContainer.innerHTML = "";
@@ -132,7 +141,7 @@ export function displayResults() {
     fixedBack.forEach(addFixedBadge);
 
     if (tagsArray.length === 0 && fixedFront.length === 0 && fixedBack.length === 0) {
-      finalContainer.innerHTML = EMPTY_HTML("매칭된 태그가 없습니다.");
+      finalContainer.innerHTML = EMPTY_HTML("태그가 없습니다. 위 칸에 직접 입력할 수 있습니다.");
     }
 
     // textarea(편집칸)를 데이터와 동기화. 단 포커스 중이면 덮어쓰지 않음.
@@ -175,6 +184,17 @@ export function displayResults() {
 
   // 4. 인물 그리드 (분할 모드 전용)
   renderCharGrid(data, opts);
+}
+
+// 분할 모드: DB 에 없어 태그를 못 찾은 캐릭터 이름 안내
+function renderUnmatchedNote(data) {
+  const note = $("unmatched_note");
+  const names = (data.characters || []).filter((ch) => ch.name_unmatched && ch.name).map((ch) => ch.name);
+  note.hidden = names.length === 0;
+  note.innerHTML = names.length
+    ? '<span class="name-unmatched-note">⚠ DB에 없는 캐릭터(태그 미검색, 자연어에만 이름 사용): ' +
+      names.map(escapeHtml).join(", ") + "</span>"
+    : "";
 }
 
 function renderCharGrid(data, opts) {
@@ -242,16 +262,15 @@ function bumpTagWeight(idx, delta) {
 }
 
 // 단어형+(phrase) 출력을 danbooru 그리드처럼 뱃지로 렌더한다.
-// danbooru 와 차이: 카테고리 색(tag-cat-N) 미적용(키워드 뱃지 스타일), 가중치
-// 상태는 state.nlPhraseString 에만 저장(final_prompt 와 분리).
-function renderNlPhraseBadges(phraseString) {
-  state.nlPhraseString = phraseString || "";
+// danbooru 와 차이: 카테고리 색(tag-cat-N) 미적용(키워드 뱃지 스타일). 가중치·삭제는
+// state.result.english_prompt 에 쓴다(final_prompt 와 분리). 따로 두면 다른 이유로 다시 그릴 때 고친 내용이 사라진다.
+function renderNlPhraseBadges() {
   const c = $("res_nl_prompt");
   c.classList.add("tag-list");
   c.innerHTML = "";
-  const tokens = splitTokens(state.nlPhraseString);
+  const tokens = splitTokens(state.result.english_prompt);
   if (tokens.length === 0) {
-    c.innerHTML = EMPTY_HTML("생성된 구가 없습니다.");
+    c.innerHTML = EMPTY_HTML("구가 없습니다.");
     return;
   }
   tokens.forEach((token, idx) => {
@@ -263,9 +282,10 @@ function renderNlPhraseBadges(phraseString) {
     el.setAttribute("data-tooltip", "휠: 가중치 ±0.1 · 클릭: 삭제");
     // 클릭 삭제 (위치 기반)
     el.onclick = () => {
-      const toks = splitTokens(state.nlPhraseString);
+      const toks = splitTokens(state.result.english_prompt);
       toks.splice(idx, 1);
-      renderNlPhraseBadges(toks.join(", "));
+      state.result.english_prompt = toks.join(", ");
+      renderNlPhraseBadges();
     };
     // 휠 가중치 (호버 중)
     el.addEventListener("wheel", (e) => {
@@ -277,12 +297,13 @@ function renderNlPhraseBadges(phraseString) {
 }
 
 // 단어형+ 뱃지의 가중치를 delta(±0.1)만큼 조절. final_prompt 와 무관하게
-// state.nlPhraseString 만 갱신 후 재렌더.
+// state.result.english_prompt 만 갱신 후 재렌더.
 function bumpNlPhraseWeight(idx, delta) {
-  const tokens = splitTokens(state.nlPhraseString);
+  const tokens = splitTokens(state.result.english_prompt);
   if (idx < 0 || idx >= tokens.length) return;
   tokens[idx] = bumpToken(tokens[idx], delta);
-  renderNlPhraseBadges(tokens.join(", "));
+  state.result.english_prompt = tokens.join(", ");
+  renderNlPhraseBadges();
 }
 
 // final_prompt(데이터) → textarea 표시. textarea 는 DB 태그만(고정태그 제외).
@@ -312,61 +333,45 @@ export function onFinalEditBlur() {
 }
 
 // ── 복사 ──
-// 복사 성공 표시: 잠깐 강조색(CSS .is-copied)으로 바꿨다가 되돌린다.
-function flashCopied(btn, text, restoreText, ms) {
-  const originalText = restoreText ?? btn.textContent;
-  btn.textContent = text;
-  btn.classList.add("is-copied");
-
-  setTimeout(() => {
-    btn.textContent = originalText;
-    btn.classList.remove("is-copied");
-  }, ms);
-}
-
 // 결과의 Danbooru 태그 최종 문자열(복사용): DB 태그에만 치환/이스케이프(가중치 표기 보존),
 // 고정 태그는 원형 유지.
 function finalTagsForCopy() {
   return withFixedTags(applyTagFormatting(state.result.final_prompt || "", readFormatOptions()));
 }
 
+// 자연어 상자의 복사용 문자열. 단어형+ 는 뱃지에 보이는 가중치 표기(로컬/NAI)대로, 문장은 그대로.
+// (구에는 치환/이스케이프를 적용하지 않는다. 뱃지 표시와 같다.)
+function nlTextForCopy() {
+  const text = state.result.english_prompt || "";
+  return isPhraseResult()
+    ? applyTagFormatting(text, { replaceUnderscores: false, escapeParentheses: false })
+    : text;
+}
+
 export function copyToClipboard(elementId) {
+  if (!state.result) return;
   let text = "";
   if (elementId === "res_final_prompt") {
     text = finalTagsForCopy();
-  } else if (elementId === "res_nl_prompt" && state.nlTone === "phrase" && state.nlPhraseString) {
-    // 단어형+ 뱃지 모드: textContent(뱃지 텍스트)가 아니라 가중치 문자열을 복사.
-    text = state.nlPhraseString;
+  } else if (elementId === "res_nl_prompt") {
+    text = nlTextForCopy();
   } else {
     text = $(elementId).textContent;
   }
 
   doCopy(text, () => {
     const btn = $(elementId).closest(".result-box").querySelector(".copy-btn");
-    flashCopied(btn, "복사 완료!", undefined, 2000);
+    flashCopied(btn, "복사 완료!", 2000);
   });
 }
 
 export function copyAll() {
-  const finalTags = finalTagsForCopy();
-  // 단어형+ 뱃지 모드면 가중치 문자열, 아니면 평문 textContent.
-  const nlPrompt = (state.nlTone === "phrase" && state.nlPhraseString)
-    ? state.nlPhraseString.trim()
-    : $("res_nl_prompt").textContent.trim();
-
-  let combined = "";
-  if (finalTags && finalTags !== "매칭된 태그가 없습니다." && nlPrompt) {
-    combined = finalTags + ". " + nlPrompt;
-  } else if (finalTags && finalTags !== "매칭된 태그가 없습니다.") {
-    combined = finalTags;
-  } else if (nlPrompt) {
-    combined = nlPrompt;
-  }
-
+  if (!state.result) return;
+  const combined = [finalTagsForCopy(), nlTextForCopy().trim()].filter(Boolean).join(". ");
   if (!combined) return;
 
   doCopy(combined, () => {
-    flashCopied($("copy_all_btn"), "모두 복사 완료!", "모두 복사하기 (단보루 태그 + 자연어)", 2000);
+    flashCopied($("copy_all_btn"), "모두 복사 완료!", 2000);
   });
 }
 

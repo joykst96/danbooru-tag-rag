@@ -66,25 +66,20 @@ function rebuildBigram(keys, vals) {
   for (let i = 0; i < keys.length; i++) ac.bigram.set(keys[i], vals[i]);
 }
 
-export async function acEnsureLoaded() {
-  if (ac.ready || ac.loading) return;
-  ac.loading = true;
+// 받은 데이터를 한꺼번에 갈아 끼운다(중간에 await 이 없어 검색이 반쯤 바뀐 상태를 보지 않는다).
+function useData(d) {
+  ac.tags = d.tags;
+  rebuildBigram(d.bigramKeys, d.bigramVals);
+  if (d.infoKeys) fillTagInfo(d.infoKeys, d.infoVals);
+  ac.ready = true;
+}
+
+// Worker 로 CSV 를 받아 파싱·인덱스 빌드하고, IndexedDB 에 저장한다(다음 방문 즉시).
+async function buildFromCsv() {
+  const wk = new Worker(new URL("./tag-worker.js", import.meta.url), { type: "module" });
+  let result;
   try {
-    // 1) IndexedDB 캐시 우선
-    const cached = await acIdbGet("data");
-    if (cached && cached.tags && cached.bigramKeys) {
-      ac.tags = cached.tags;
-      rebuildBigram(cached.bigramKeys, cached.bigramVals);
-      if (cached.infoKeys) fillTagInfo(cached.infoKeys, cached.infoVals);
-      ac.ready = true; ac.loading = false;
-      console.log("태그 자동완성 준비됨 (캐시 " + ac.tags.length + "개)");
-      notifyBuilt();
-      return;
-    }
-    // 2) Worker 로 CSV 파싱 + 인덱스 빌드
-    console.log("태그 자동완성 데이터 빌드 중... (최초 1회)");
-    const wk = new Worker(new URL("./tag-worker.js", import.meta.url), { type: "module" });
-    const result = await new Promise((resolve, reject) => {
+    result = await new Promise((resolve, reject) => {
       wk.onmessage = (ev) => {
         const m = ev.data;
         if (m.type === "done") resolve(m);
@@ -93,18 +88,62 @@ export async function acEnsureLoaded() {
       wk.onerror = (e) => reject(new Error(e.message || "worker 오류"));
       wk.postMessage({ url: new URL(AC_CSV_URL, location.href).href });
     });
+  } finally {
     wk.terminate();
-    ac.tags = result.tags;
-    rebuildBigram(result.bigramKeys, result.bigramVals);
-    fillTagInfo(result.infoKeys, result.infoVals);
-    ac.ready = true;
+  }
+  useData(result);
+  acIdbSet("data", {
+    etag: result.etag,
+    tags: result.tags,
+    bigramKeys: result.bigramKeys, bigramVals: result.bigramVals,
+    infoKeys: result.infoKeys, infoVals: result.infoVals,
+  }).catch(() => {});
+}
+
+// 앞단(nginx·Cloudflare)이 압축하면 같은 파일이라도 ETag 앞에 W/ 가 붙을 수 있다.
+const normEtag = (s) => (s || "").replace(/^W\//, "");
+
+// 서버 CSV 가 캐시를 만들 때와 다른 파일인가. 응답 헤더의 ETag 만 보고 본문은 끊는다
+// (서버의 FileResponse 는 304 를 주지 않아서 조건부 요청을 해도 20MB 를 다 보낸다).
+// 확인할 수 없으면(오류 응답, ETag 없음) 캐시를 그대로 쓴다.
+// etag 를 저장하지 않던 때의 캐시는 언제 것인지 알 수 없으므로 한 번 새로 받는다.
+async function csvChanged(cachedEtag) {
+  const abort = new AbortController();
+  const res = await fetch(AC_CSV_URL, { cache: "no-store", signal: abort.signal });
+  const etag = normEtag(res.headers.get("etag"));
+  abort.abort();
+  return res.ok && etag !== "" && etag !== normEtag(cachedEtag);
+}
+
+async function refreshIfChanged(cachedEtag) {
+  try {
+    if (!(await csvChanged(cachedEtag))) return;
+    console.log("태그 데이터가 바뀌어 새로 받는 중...");
+    await buildFromCsv();
+    console.log("태그 자동완성 갱신됨 (" + ac.tags.length + "개)");
+    notifyBuilt();
+  } catch (e) {
+    console.warn("태그 데이터 갱신 실패(캐시를 그대로 씀):", e);
+  }
+}
+
+export async function acEnsureLoaded() {
+  if (ac.ready || ac.loading) return;
+  ac.loading = true;
+  try {
+    // 1) IndexedDB 캐시 우선. 바로 쓰고, 서버의 CSV 가 바뀌었는지는 뒤에서 확인한다(기다리지 않는다).
+    const cached = await acIdbGet("data");
+    if (cached && cached.tags && cached.bigramKeys) {
+      useData(cached);
+      console.log("태그 자동완성 준비됨 (캐시 " + ac.tags.length + "개)");
+      notifyBuilt();
+      refreshIfChanged(cached.etag);
+      return;
+    }
+    // 2) 캐시가 없으면 CSV 를 받아 만든다
+    console.log("태그 자동완성 데이터 빌드 중... (최초 1회)");
+    await buildFromCsv();
     console.log("태그 자동완성 준비됨 (" + ac.tags.length + "개)");
-    // 3) IndexedDB 저장 (다음 방문 즉시)
-    acIdbSet("data", {
-      tags: result.tags,
-      bigramKeys: result.bigramKeys, bigramVals: result.bigramVals,
-      infoKeys: result.infoKeys, infoVals: result.infoVals,
-    }).catch(() => {});
     notifyBuilt();
   } catch (e) {
     console.warn("태그 자동완성 로드 실패:", e);

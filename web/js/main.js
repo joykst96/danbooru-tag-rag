@@ -73,7 +73,7 @@ makeAutocomplete(finalEdit, $("ac_dropdown"), { onChoose: onFinalEditInput });
 finalEdit.addEventListener("focus", acEnsureLoaded, { once: true });
 // 데이터가 결과보다 늦게 준비되면 이미 뜬 뱃지의 설명·카테고리 색을 다시 채운다.
 setOnTagDataBuilt(() => {
-  if (state.result && state.result.final_prompt) displayResults();
+  displayResults();
   if (state.directResults) renderDirectDBResults();
   refreshReport();   // 열려 있는 리포트의 태그 설명
 });

@@ -7,15 +7,24 @@ async function errorFrom(response) {
   return new Error(errData.detail || `서버 에러가 발생했습니다: ${response.status}`);
 }
 
+// fetch·read 는 연결이 끊기면 브라우저마다 다른 영어 TypeError 를 낸다. 화면에 띄울 문구로 바꾼다.
+async function network(promise, message) {
+  try {
+    return await promise;
+  } catch (e) {
+    throw new Error(message);
+  }
+}
+
 // NDJSON 스트림을 읽어 줄마다 onEvent(chunk) 를 부른다.
 // onEvent 가 false 를 돌려주면 스트림을 끊고 멈춘다(중복요청 거절 등).
 // 마지막 줄바꿈 뒤에 남은 조각은 버린다(서버는 줄마다 \n 으로 끝낸다).
 export async function streamNdjson(url, payload, onEvent) {
-  const response = await fetch(url, {
+  const response = await network(fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-  });
+  }), "API 서버에 연결할 수 없습니다.");
   if (!response.ok) throw await errorFrom(response);
 
   const reader = response.body.getReader();
@@ -23,7 +32,7 @@ export async function streamNdjson(url, payload, onEvent) {
   let buffer = "";
 
   while (true) {
-    const { done, value } = await reader.read();
+    const { done, value } = await network(reader.read(), "서버와 연결이 끊겼습니다. 다시 시도해 주세요.");
     if (done) break;
 
     buffer += decoder.decode(value, { stream: true });

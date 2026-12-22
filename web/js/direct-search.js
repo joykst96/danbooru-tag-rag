@@ -3,7 +3,7 @@ import { state, $, setActiveIn } from "./state.js";
 import { readFormatOptions, formatTagText } from "./tag-format.js";
 import { tagInfo, acEnsureLoaded } from "./tag-data.js";
 import { directSearch } from "./api.js";
-import { doCopy } from "./clipboard.js";
+import { doCopy, flashCopied } from "./clipboard.js";
 
 export function toggleCat(btn) {
   btn.classList.toggle("active");
@@ -59,18 +59,10 @@ export async function searchDirectDB() {
   }
 }
 
-// 복사 성공 표시: 폭을 고정한 채 "복사!"로 잠깐 바꿨다가 되돌린다(색은 CSS .is-copied).
+// 복사 성공 표시: 폭을 고정한 채 "복사!"로 잠깐 바꿨다가 되돌린다.
 function flashTagCopied(el) {
-  const originalText = el.textContent;
   el.style.width = el.offsetWidth + "px";
-  el.textContent = "복사!";
-  el.classList.add("is-copied");
-
-  setTimeout(() => {
-    el.textContent = originalText;
-    el.style.width = "";
-    el.classList.remove("is-copied");
-  }, 1000);
+  flashCopied(el, "복사!", 1000, () => { el.style.width = ""; });
 }
 
 export function renderDirectDBResults() {

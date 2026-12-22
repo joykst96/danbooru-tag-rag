@@ -26,7 +26,7 @@ export function setFixedPriority(btn) {
 
 // 고정 태그 입력이 바뀌면 결과 영역 다시 렌더
 export function refreshFixedTags() {
-  if (state.result && state.result.final_prompt) displayResults();
+  displayResults();
 }
 
 // ── 퀄리티 ──

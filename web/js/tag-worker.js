@@ -1,5 +1,5 @@
 // 태그 CSV 파싱 워커: CSV → {tag, pc, cat, alias, tagNorm, desc} + 한글 bigram 역인덱스 + 결과 뱃지용 tagInfo.
-// tag-data.js 가 { url } 을 보내면 { type: "done", ... } 를 돌려준다.
+// tag-data.js 가 { url } 을 보내면 { type: "done", ... } 를 돌려준다(etag 는 CSV 응답의 것).
 
 // name,category,post_count,"[대분류 > 소분류] 정의문. 키워드: 별칭1, 별칭2..."
 function parseLine(line) {
@@ -69,7 +69,7 @@ self.onmessage = async (ev) => {
     }
     const bigramKeys = [], bigramVals = [];
     for (const [k, v] of bi) { bigramKeys.push(k); bigramVals.push(v); }
-    self.postMessage({ type: 'done', tags, bigramKeys, bigramVals, infoKeys, infoVals });
+    self.postMessage({ type: 'done', etag: res.headers.get('etag'), tags, bigramKeys, bigramVals, infoKeys, infoVals });
   } catch (e) {
     self.postMessage({ type: 'error', message: e.message });
   }
