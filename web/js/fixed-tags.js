@@ -5,6 +5,7 @@ import {
   parseTagWeight, formatTagWeight, bumpToken, readFormatOptions, formatTagText,
 } from "./tag-format.js";
 import { displayResults } from "./results.js";
+import { makeBadge } from "./badge.js";
 
 // ── 위치·우선순위·접두사 세그먼트 ──
 export function setArtistPrefix(btn) {
@@ -55,22 +56,20 @@ export function renderQualityBadges() {
   c.innerHTML = "";
   const toks = qualityTokens();
   toks.forEach((token, idx) => {
-    const el = document.createElement("span");
-    el.className = "tag deletable nl-phrase-badge";
     const { tag, weight } = parseTagWeight(token);
-    el.textContent = formatTagWeight(tag, weight);  // 표시도 로컬/NAI 반영
-    if (Math.abs(weight - 1.0) > 1e-9) el.classList.add("weighted");
-    el.setAttribute("data-tooltip", "휠: 가중치 ±0.1 · 클릭: 삭제");
-    el.onclick = () => {
-      const t = qualityTokens();
-      t.splice(idx, 1);
-      $("fixed_quality").value = t.join(", ");
-      onQualityInput();
-    };
-    el.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      bumpQualityWeight(idx, e.deltaY < 0 ? 0.1 : -0.1);
-    }, { passive: false });
+    const el = makeBadge("tag deletable nl-phrase-badge", {
+      text: formatTagWeight(tag, weight),   // 표시도 로컬/NAI 반영
+      name: tag,
+      desc: "",
+      weight: () => parseTagWeight(qualityTokens()[idx]).weight,
+      bump: (delta) => bumpQualityWeight(idx, delta),
+      remove: () => {
+        const t = qualityTokens();
+        t.splice(idx, 1);
+        $("fixed_quality").value = t.join(", ");
+        onQualityInput();
+      },
+    });
     c.appendChild(el);
   });
 }
@@ -92,11 +91,11 @@ export function addArtistRow(name = "", weight = "1.0") {
   row.className = "artist-row";
   row.dataset.idx = n;
   row.innerHTML = `
-    <input type="text" class="cb-input artist-name" placeholder="작가명 (예: ratatatat74)"
+    <input type="text" class="cb-input artist-name" aria-label="작가명" placeholder="작가명 (예: ratatatat74)"
       value="${name.replace(/"/g, "&quot;")}" />
     <input type="number" class="cb-input artist-weight" step="0.1" min="${state.weightSyntax === 'nai' ? '-10' : '0'}" value="${weight}"
-      title="가중치 (1.0 = 기본)" />
-    <button type="button" class="cb-remove artist-remove" title="삭제">×</button>
+      aria-label="작가 가중치" title="가중치 (1.0 = 기본)" />
+    <button type="button" class="cb-remove artist-remove" title="삭제" aria-label="작가 삭제">×</button>
   `;
   row.querySelector(".artist-name").addEventListener("input", refreshFixedTags);
   row.querySelector(".artist-weight").addEventListener("input", refreshFixedTags);

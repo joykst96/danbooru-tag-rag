@@ -1,12 +1,12 @@
 // 벡터DB 단일태그 직접조회: LLM 없이 입력 단어로 /api/direct_search 를 부르고 결과 뱃지를 그린다.
-import { state, $, setActiveIn } from "./state.js";
+import { state, $, setActive, setActiveIn } from "./state.js";
 import { readFormatOptions, formatTagText } from "./tag-format.js";
 import { tagInfo, acEnsureLoaded } from "./tag-data.js";
 import { directSearch } from "./api.js";
 import { doCopy, flashCopied } from "./clipboard.js";
 
 export function toggleCat(btn) {
-  btn.classList.toggle("active");
+  setActive(btn, !btn.classList.contains("active"));
 }
 
 export function setDirectClickMode(mode) {
@@ -77,7 +77,8 @@ export function renderDirectDBResults() {
     return;
   }
   state.directResults.forEach((item) => {
-    const el = document.createElement("span");
+    const el = document.createElement("button");
+    el.type = "button";
     el.className = "tag candidate copyable";
 
     const tagText = formatTagText(item.tag, opts);

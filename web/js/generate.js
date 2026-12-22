@@ -1,5 +1,5 @@
 // 태그 생성: 입력 수집 → /api/generate(_split) NDJSON 스트림 → 진행 상태·대기열 표시 → 결과 누적·렌더.
-import { state, $ } from "./state.js";
+import { state, $, announce } from "./state.js";
 import { streamNdjson } from "./api.js";
 import { collectCharacters, getSearchPoolCategories, isNlOnly, generateLabel } from "./input-form.js";
 import { displayResults } from "./results.js";
@@ -10,11 +10,16 @@ export function showDuplicateModal(msg) {
   const m = $("dup_modal");
   const t = $("dup_modal_msg");
   if (t) t.textContent = msg || "동일 IP로 처리 중인 작업이 있습니다.";
-  if (m) m.hidden = false;
+  if (m && m.hidden) {
+    m.hidden = false;
+    m.querySelector(".dup-modal-btn").focus();
+  }
 }
 export function closeDuplicateModal() {
   const m = $("dup_modal");
-  if (m) m.hidden = true;
+  if (!m || m.hidden) return;
+  m.hidden = true;
+  $("generate_btn").focus({ preventScroll: true });
 }
 
 export function showError(msg) {
@@ -80,6 +85,7 @@ function showQueueStatus(status) {
   if (status.indexOf("대기") !== -1) {
     qm.textContent = "⏳ " + status;
     qm.hidden = false;
+    announce(status);
   } else {
     qm.hidden = true;
   }
@@ -110,6 +116,7 @@ export async function generateTags() {
   $("cancel_btn").hidden = false;
   $("result_panel").setAttribute("aria-busy", "true");
   controller = new AbortController();
+  announce("생성을 시작했습니다.");
   let cancelled = false;
 
   state.result = null;
@@ -149,14 +156,19 @@ export async function generateTags() {
         state.result = result;
         displayResults();
         // 어느 모드든 자연어가 마지막 단계다(core/pipeline_*.py). 뒤에 리포트 한 줄이 더 올 수 있다.
-        if (data.english_prompt !== undefined) ended = true;
+        if (data.final_prompt !== undefined) announce("태그가 나왔습니다. 자연어를 만드는 중입니다.");
+        if (data.english_prompt !== undefined) {
+          ended = true;
+          announce("생성이 끝났습니다.");
+        }
       }
     }, controller.signal);
     // 오류 없이 스트림만 닫힌 경우(서버 재시작 등). 그때까지 온 결과는 남겨 둔다.
     if (!ended) showError("생성이 끝나기 전에 연결이 끊겼습니다. 다시 시도해 주세요.");
   } catch (err) {
     cancelled = err.name === "AbortError";
-    if (!cancelled) showError(err.message || "API 서버에 연결할 수 없습니다.");
+    if (cancelled) announce("생성을 중단했습니다.");
+    else showError(err.message || "API 서버에 연결할 수 없습니다.");
   } finally {
     $("queue_msg").hidden = true;   // 대기 중에 끊기면 "대기 중" 문구가 남는다
     controller = null;

@@ -103,13 +103,14 @@ async function buildFromCsv() {
 // 앞단(nginx·Cloudflare)이 압축하면 같은 파일이라도 ETag 앞에 W/ 가 붙을 수 있다.
 const normEtag = (s) => (s || "").replace(/^W\//, "");
 
-// 서버 CSV 가 캐시를 만들 때와 다른 파일인가. 응답 헤더의 ETag 만 보고 본문은 끊는다
-// (서버의 FileResponse 는 304 를 주지 않아서 조건부 요청을 해도 20MB 를 다 보낸다).
+// 서버 CSV 가 캐시를 만들 때와 다른 파일인가. 같으면 서버가 본문 없이 304 를 준다.
+// 다르면 응답 헤더의 ETag 만 보고 본문은 끊는다(앞단이 If-None-Match 를 떼어 200 이 와도 ETag 로 다시 가린다).
 // 확인할 수 없으면(오류 응답, ETag 없음) 캐시를 그대로 쓴다.
 // etag 를 저장하지 않던 때의 캐시는 언제 것인지 알 수 없으므로 한 번 새로 받는다.
 async function csvChanged(cachedEtag) {
   const abort = new AbortController();
-  const res = await fetch(AC_CSV_URL, { cache: "no-store", signal: abort.signal });
+  const headers = cachedEtag ? { "If-None-Match": cachedEtag } : {};
+  const res = await fetch(AC_CSV_URL, { cache: "no-store", headers, signal: abort.signal });
   const etag = normEtag(res.headers.get("etag"));
   abort.abort();
   return res.ok && etag !== "" && etag !== normEtag(cachedEtag);

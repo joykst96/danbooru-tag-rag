@@ -13,13 +13,15 @@ API 모듈 (배포용)
 생성 스트림의 마지막 줄에는 그 요청의 리포트(report)가 실린다(_report_event). 리포트를 따로 조회하는 API는 없다.
 """
 
+import gzip
 import json
 import logging
+import os
 import random
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import StreamingResponse, FileResponse, JSONResponse
+from fastapi.responses import StreamingResponse, FileResponse, JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -766,18 +768,47 @@ async def web_asset(path: str):
     )
 
 
+# CSV(태그 호버 설명·자동완성)는 약 20MB 라 gzip(약 6.6MB)으로 보낸다. 압축본은 파일이 바뀔 때만 다시 만들어 메모리에 둔다.
+_csv_gzip: tuple[tuple[int, int], bytes] | None = None      # ((mtime_ns, size), 압축본)
+_csv_gzip_lock = _asyncio.Lock()
+
+
+async def _csv_gzipped(stat: os.stat_result) -> bytes:
+    global _csv_gzip
+    key = (stat.st_mtime_ns, stat.st_size)
+    async with _csv_gzip_lock:                              # 첫 요청이 겹쳐도 한 번만 압축한다
+        if _csv_gzip is None or _csv_gzip[0] != key:
+            body = await _asyncio.to_thread(lambda: gzip.compress(TAGS_CSV_PATH.read_bytes(), 6))
+            _csv_gzip = (key, body)
+        return _csv_gzip[1]
+
+
 @app.get("/danbooru-tags.csv")
-async def tags_csv():
-    if TAGS_CSV_PATH.exists():
-        # CSV(태그 호버 설명)는 큰 파일이라 캐시하되, 인덱스 갱신 시 바뀔 수 있으므로
-        # ETag 재검증을 강제한다. FileResponse 가 ETag/Last-Modified 를 자동 부여하므로
-        # no-cache(=캐시하되 매번 변경 확인)로 묵은 파일 방지 + 미변경 시 304 로 대역폭 절약.
-        return FileResponse(
-            TAGS_CSV_PATH,
-            media_type="text/csv",
-            headers={"Cache-Control": "no-cache"},
-        )
-    return JSONResponse({"error": "csv not found"}, status_code=404)
+async def tags_csv(request: Request):
+    if not TAGS_CSV_PATH.exists():
+        return JSONResponse({"error": "csv not found"}, status_code=404)
+    # no-cache = 캐시하되 매번 변경 확인. 인덱스를 갱신하면 CSV 도 바뀔 수 있어 묵은 파일을 막는다.
+    stat = TAGS_CSV_PATH.stat()
+    plain = FileResponse(
+        TAGS_CSV_PATH,
+        media_type="text/csv",
+        headers={"Cache-Control": "no-cache", "Vary": "Accept-Encoding"},
+        stat_result=stat,
+    )
+    etag = plain.headers["etag"]
+    # FileResponse 는 If-None-Match 를 보지 않으므로 304 는 여기서 준다. 압축본의 ETag 는 앞에 W/ 만 붙는다
+    # (바이트는 달라도 내용은 같다는 뜻. 화면의 tag-data.js 도 W/ 를 떼고 비교한다).
+    headers = {"Cache-Control": "no-cache", "Vary": "Accept-Encoding", "ETag": f"W/{etag}"}
+    known = [t.strip().removeprefix("W/") for t in request.headers.get("if-none-match", "").split(",")]
+    if etag in known:
+        return Response(status_code=304, headers=headers)
+    if "gzip" not in request.headers.get("accept-encoding", "") or "range" in request.headers:
+        return plain
+    return Response(
+        await _csv_gzipped(stat),
+        media_type="text/csv",
+        headers={**headers, "Content-Encoding": "gzip"},
+    )
 
 
 def main():

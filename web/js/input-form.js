@@ -1,5 +1,5 @@
 // 입력 패널: 모드(기본/인물 분할), 인물칸, 자연어 톤, 검색 범위, 슬라이더 값 표시.
-import { state, $ } from "./state.js";
+import { state, $, setActive } from "./state.js";
 
 // 자연어 톤 프리셋 선택. 톤을 고르면 nl_temp 슬라이더를 그 톤의 권장온도로
 // 점프시킨다(프리셋 동작). 이후 사용자가 슬라이더로 미세조정 가능.
@@ -7,7 +7,7 @@ export function setNlTone(tone) {
   state.nlTone = tone;
   document.querySelectorAll("#nl_tone_group .tone-btn").forEach((b) => {
     const on = b.dataset.tone === tone;
-    b.classList.toggle("active", on);
+    setActive(b, on);
     if (on) {
       // 권장온도로 슬라이더/표시값 동기화
       const t = b.dataset.temp;
@@ -21,7 +21,7 @@ export function setNlTone(tone) {
 
 // ── 태그 검색 범위 (카테고리 다중선택, 기본 모드 전용) ──
 export function togglePoolCat(btn) {
-  btn.classList.toggle("active");
+  setActive(btn, !btn.classList.contains("active"));
 }
 // 현재 선택된 검색 범위 카테고리. 아무것도 안 켜져 있으면 null(=백엔드에서 일반 cat0 폴백).
 export function getSearchPoolCategories() {
@@ -58,8 +58,8 @@ export function setMode(mode) {
   const isSplit = mode === "split";
   $("basic_input").hidden = isSplit;
   $("split_input").hidden = !isSplit;
-  $("mode_basic_btn").classList.toggle("active", mode === "basic");
-  $("mode_split_btn").classList.toggle("active", isSplit);
+  setActive($("mode_basic_btn"), !isSplit);
+  setActive($("mode_split_btn"), isSplit);
   // 검색 범위·자연어만 스위치는 기본 모드 전용(고급 모드는 백엔드가 4-step 본선/cat3·4 검색 사용). 표시는 syncNlOnly 가 맞춘다.
   syncNlOnly();
   // 고급 모드 첫 진입 시 인물칸 1개 자동 생성
@@ -100,26 +100,26 @@ export function addCharBlock() {
   div.className = "char-block";
   div.dataset.idx = n;
   div.innerHTML = `
-    <button type="button" class="cb-remove" title="삭제">×</button>
-    <label class="cb-label">캐릭터 출처</label>
-    <div class="source-seg" data-source="db">
-      <button type="button" class="src-btn active" data-src="db">DB에서 찾기</button>
-      <button type="button" class="src-btn" data-src="passthrough">DB에 없는 캐릭터</button>
-      <button type="button" class="src-btn" data-src="original">오리지널</button>
+    <button type="button" class="cb-remove" title="삭제" aria-label="인물 삭제">×</button>
+    <span class="cb-label">캐릭터 출처</span>
+    <div class="source-seg" data-source="db" role="group" aria-label="캐릭터 출처">
+      <button type="button" class="src-btn active" aria-pressed="true" data-src="db">DB에서 찾기</button>
+      <button type="button" class="src-btn" aria-pressed="false" data-src="passthrough">DB에 없는 캐릭터</button>
+      <button type="button" class="src-btn" aria-pressed="false" data-src="original">오리지널</button>
     </div>
     <p class="src-hint help">DB에 등록된 캐릭터를 검색해 태그를 가져옵니다.</p>
     <div class="cb-row">
       <div class="cb-field">
-        <label class="cb-label">작품명 (옵션)</label>
-        <input type="text" class="cb-input cb-series" placeholder="예: 원신 / Genshin Impact" />
+        <label class="cb-label" for="cb_series_${n}">작품명 (옵션)</label>
+        <input type="text" id="cb_series_${n}" class="cb-input cb-series" placeholder="예: 원신 / Genshin Impact" />
       </div>
       <div class="cb-field">
-        <label class="cb-label">캐릭터명 (옵션)</label>
-        <input type="text" class="cb-input cb-name" placeholder="예: raiden shogun / 임시이름" />
+        <label class="cb-label" for="cb_name_${n}">캐릭터명 (옵션)</label>
+        <input type="text" id="cb_name_${n}" class="cb-input cb-name" placeholder="예: raiden shogun / 임시이름" />
       </div>
     </div>
-    <label class="cb-label">캐릭터 묘사 (한국어)</label>
-    <textarea class="cb-textarea cb-desc" rows="2" placeholder="예: 은발, 보라눈, 보라색 기모노, 우산을 든 포즈"></textarea>
+    <label class="cb-label" for="cb_desc_${n}">캐릭터 묘사 (한국어)</label>
+    <textarea id="cb_desc_${n}" class="cb-textarea cb-desc" rows="2" placeholder="예: 은발, 보라눈, 보라색 기모노, 우산을 든 포즈"></textarea>
   `;
   div.querySelector(".cb-remove").addEventListener("click", () => removeCharBlock(n));
   div.querySelectorAll(".src-btn").forEach((b) => {
@@ -140,7 +140,7 @@ function setCharSource(btn, src) {
   const seg = block.querySelector(".source-seg");
   seg.dataset.source = src;
   seg.querySelectorAll(".src-btn").forEach((b) => {
-    b.classList.toggle("active", b.dataset.src === src);
+    setActive(b, b.dataset.src === src);
   });
   const hint = block.querySelector(".src-hint");
   if (hint) hint.textContent = SRC_HINT[src] || "";

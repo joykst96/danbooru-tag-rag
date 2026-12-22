@@ -151,16 +151,29 @@
   background: var(--tag-color);
 }
 
+/* 누를 수 있는 칩은 <button> 이다. 긴 구가 줄바꿈돼도 글자는 왼쪽부터 */
+button.tag {
+  text-align: start;
+}
+/* 손가락으로 누르기에 넉넉한 높이 */
+@media (pointer: coarse) {
+  button.tag {
+    min-height: var(--space-8);
+  }
+}
 /* 클릭 = 삭제 */
 .tag.deletable {
   cursor: pointer;
   transition: color var(--transition-slow), background var(--transition-slow), border-color var(--transition-slow);
 }
-.tag.deletable:hover {
-  color: var(--color-danger);
-  background: var(--color-danger-subtle);
-  border-color: var(--color-danger);
-  text-decoration: line-through;
+/* 터치에서는 누른 뒤 hover 가 남고, 눌러도 지워지지 않으므로(조절 창이 뜬다) 마우스에만 보인다 */
+@media (hover: hover) {
+  .tag.deletable:hover {
+    color: var(--color-danger);
+    background: var(--color-danger-subtle);
+    border-color: var(--color-danger);
+    text-decoration: line-through;
+  }
 }
 /* 클릭 = 복사 / Danbooru 열기 */
 .tag.copyable {
@@ -388,7 +401,7 @@
   position: fixed;
   z-index: var(--layer-tooltip);
   width: max-content;
-  max-width: 300px;
+  max-width: min(300px, calc(100vw - 2 * var(--space-2))); /* 좁은 화면에서는 양옆 여백만 남긴다 */
   padding: var(--tooltip-padding-y) var(--tooltip-padding-x);
   font: var(--tooltip-font);
   color: var(--tooltip-fg);
@@ -399,6 +412,62 @@
   border-radius: var(--tooltip-radius);
   box-shadow: var(--tooltip-shadow);
   pointer-events: none;
+}
+
+/* ── 태그 조절 창 (터치·키보드, badge.js 가 위치를 정한다) ── */
+.badge-menu {
+  position: fixed;
+  z-index: var(--layer-tooltip);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+  width: max-content;
+  max-width: min(300px, calc(100vw - 2 * var(--space-2)));
+  padding: var(--inset-md);
+  color: var(--color-fg);
+  background: var(--popover-bg);
+  border: var(--border-width-thin) solid var(--popover-border);
+  border-radius: var(--popover-radius);
+  box-shadow: var(--popover-shadow);
+}
+.badge-menu-name {
+  font: var(--card-title-font);
+  overflow-wrap: anywhere;
+}
+.badge-menu-desc {
+  max-height: 30vh; /* 설명이 길어도 버튼이 화면 밖으로 밀리지 않게 */
+  overflow-y: auto;
+  font: var(--tooltip-font);
+  color: var(--color-fg-muted);
+  word-break: keep-all;
+}
+.badge-menu-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+.badge-menu-btn {
+  min-width: var(--control-height);
+  height: var(--control-height);
+  padding: 0 var(--inset-sm);
+  font: var(--control-md-font);
+  color: var(--color-fg);
+  background: var(--color-bg-surface);
+  border: var(--border-width-thin) solid var(--control-border);
+  border-radius: var(--icon-button-radius);
+  cursor: pointer;
+}
+.badge-menu-btn:hover {
+  border-color: var(--color-accent);
+}
+.badge-menu-value {
+  min-width: var(--control-height);
+  font: var(--control-md-font);
+  text-align: center;
+}
+.badge-menu-remove {
+  margin-left: auto;
+  color: var(--color-danger);
 }
 
 /* ── 동일 IP 중복요청 거절 모달 ── */

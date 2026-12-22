@@ -563,3 +563,47 @@ input.switch:disabled::after {
   gap: var(--gap-xl);
   padding: var(--gap-xs) 0 var(--inset-lg);
 }
+
+/* ── 테마 전환 버튼 (디자인 토큰 ui.css 의 .theme-toggle 규칙) ──
+   html 의 data-theme(theme.js 가 붙임), 없으면 OS 설정을 본다. 스크립트가 돌기 전에도 맞는 아이콘이 뜬다. */
+.theme-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  color: var(--icon-button-fg);
+  background: var(--icon-button-bg);
+  border: var(--border-width-thin) solid var(--icon-button-border);
+  border-radius: var(--icon-button-radius);
+  cursor: pointer;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+.theme-toggle:hover {
+  color: var(--icon-button-fg-hover);
+  border-color: var(--icon-button-border-hover);
+}
+.theme-toggle svg {
+  display: block;
+  width: var(--theme-toggle-icon-size);
+  height: var(--theme-toggle-icon-size);
+}
+.theme-toggle .theme-icon-moon {
+  display: none;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .theme-toggle .theme-icon-sun {
+    display: none;
+  }
+  :root:not([data-theme="dark"]) .theme-toggle .theme-icon-moon {
+    display: block;
+  }
+}
+:root[data-theme="light"] .theme-toggle .theme-icon-sun {
+  display: none;
+}
+:root[data-theme="light"] .theme-toggle .theme-icon-moon {
+  display: block;
+}

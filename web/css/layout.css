@@ -9,6 +9,17 @@
   display: none !important;
 }
 
+/* 화면에는 없고 스크린리더만 읽는 글 */
+.sr-only {
+  position: absolute;
+  top: 0; /* 없으면 화면 높이 아래에 놓여 페이지 스크롤바가 하나 더 생긴다 */
+  width: var(--space-px);
+  height: var(--space-px);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 h1,
 h2,
 h3,
@@ -26,10 +37,9 @@ p {
 .app-bar {
   flex: 0 0 auto;
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--gap-xs) var(--gap-lg);
-  padding: var(--inset-md) var(--layout-page-padding-x);
+  align-items: center;
+  gap: var(--gap-lg);
+  padding: var(--inset-sm) var(--layout-page-padding-x);
   background: var(--color-bg-surface);
   border-bottom: var(--border-width-thin) solid var(--color-border);
 }
@@ -37,6 +47,9 @@ p {
   font: var(--font-heading);
 }
 .app-bar .subtitle {
+  flex: 1 1 0;
+  min-width: 0;
+  word-break: keep-all; /* 낱말 중간에서 끊겨 한 글자만 다음 줄로 떨어지지 않게 */
   font: var(--font-subtitle);
   color: var(--color-fg-muted);
 }
@@ -195,6 +208,19 @@ p {
 
 /* ── 좁은 화면: 묘사 → 결과 → 설정 순서, 실행 줄은 화면 아래에 붙는다 ── */
 @media (max-width: 900px) {
+  /* 좁으면 설명이 제목 아래 줄로 내려가고 테마 버튼은 오른쪽 끝에 남는다 */
+  .app-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 var(--gap-lg);
+  }
+  .app-bar .subtitle {
+    grid-row: 2;
+  }
+  .app-bar .theme-toggle {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
   .app {
     display: block;
     height: auto;

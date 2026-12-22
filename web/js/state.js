@@ -39,9 +39,18 @@ export function escapeHtml(s) {
   ));
 }
 
+// 토글 버튼의 켜짐 표시. 색(.active)과 스크린리더용 aria-pressed 를 늘 같이 바꾼다.
+export function setActive(btn, on) {
+  btn.classList.toggle("active", on);
+  btn.setAttribute("aria-pressed", String(on));
+}
+
 // 같은 그룹 버튼 중 하나만 active 로 표시한다.
 export function setActiveIn(selector, isActive) {
-  document.querySelectorAll(selector).forEach((b) => {
-    b.classList.toggle("active", isActive(b));
-  });
+  document.querySelectorAll(selector).forEach((b) => setActive(b, isActive(b)));
+}
+
+// 스크린리더에 진행 상황을 읽어 준다(화면에는 보이지 않는다).
+export function announce(msg) {
+  $("live_status").textContent = msg;
 }

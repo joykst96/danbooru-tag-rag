@@ -4,6 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Danbooru Prompt Helper</title>
+    <!-- 고른 테마를 첫 화면이 그려지기 전에 붙인다(모듈·defer 로 바꾸면 깜빡인다). design-tokens/theme.js 의 사본 — 직접 고치지 않는다. -->
+    <script src="/web/js/theme.js" data-key="danbooru-helper:theme"></script>
     <!-- tokens.css(bundle.mjs 생성)·base.css(복사)는 design-tokens 저장소 파일 그대로 — 직접 고치지 않는다.
          이 앱의 결정은 app-tokens.css(앱 3층)에, 화면 스타일은 layout·controls·results·report.css 에 있다. -->
     <link rel="stylesheet" href="/web/css/tokens.css" />
@@ -22,6 +24,16 @@
       <header class="app-bar">
         <h1>Danbooru Prompt Helper</h1>
         <p class="subtitle">한국어 묘사를 Danbooru 태그와 자연어 프롬프트로</p>
+        <!-- 아이콘은 누르면 될 것: 지금 다크면 해, 라이트면 달(controls.css). 문구는 theme.js 가 맞춘다 -->
+        <button type="button" class="theme-toggle" data-theme-toggle aria-label="다크/라이트 모드 바꾸기">
+          <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4.5" />
+            <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
+          </svg>
+          <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+          </svg>
+        </button>
       </header>
 
       <main class="work">
@@ -35,7 +47,7 @@
           <div class="side-pane" id="tab_generate" role="tabpanel" aria-labelledby="tab_btn_generate">
             <div class="side-scroll">
               <div class="compose">
-                <div id="mode_toggle" class="toggle-row">
+                <div id="mode_toggle" class="toggle-row" role="group" aria-label="입력 방식">
                   <button type="button" id="mode_basic_btn" class="mode-btn active">기본</button>
                   <button type="button" id="mode_split_btn" class="mode-btn">고급 (인물 분할)</button>
                 </div>
@@ -80,7 +92,7 @@
 
                 <div class="field">
                   <span class="field-label">자연어 톤</span>
-                  <div class="chip-group" id="nl_tone_group">
+                  <div class="chip-group" id="nl_tone_group" role="group" aria-label="자연어 톤">
                     <button type="button" class="tone-btn active" data-tone="rich" data-temp="0.4">묘사적</button>
                     <button type="button" class="tone-btn" data-tone="plain" data-temp="0.35">담백</button>
                     <button type="button" class="tone-btn" data-tone="phrase" data-temp="0.25">단어형+</button>
@@ -95,7 +107,7 @@
                   <div class="fold-body">
                     <div id="search_range_section" class="field">
                       <span class="field-label">태그 검색 범위</span>
-                      <div id="search_pool_categories" class="chip-group">
+                      <div id="search_pool_categories" class="chip-group" role="group" aria-label="태그 검색 범위">
                         <button type="button" class="cat-toggle active" data-pool="0">일반</button>
                         <button type="button" class="cat-toggle" data-pool="1">작가</button>
                         <button type="button" class="cat-toggle" data-pool="3">작품</button>
@@ -131,12 +143,12 @@
                       <div class="fixed-head">
                         <span class="ft-title">퀄리티 태그</span>
                         <span class="ft-ctl-label">위치</span>
-                        <span class="seg" id="quality_pos_group">
+                        <span class="seg" id="quality_pos_group" role="group" aria-label="퀄리티 태그 위치">
                           <button type="button" class="seg-btn active" data-pos="front">맨앞</button>
                           <button type="button" class="seg-btn" data-pos="back">맨뒤</button>
                         </span>
                       </div>
-                      <input type="text" id="fixed_quality" class="cb-input"
+                      <input type="text" id="fixed_quality" class="cb-input" aria-label="퀄리티 태그"
                         placeholder="예: masterpiece, best quality, amazing quality" />
                       <div class="tag-list" id="quality_badges"></div>
                     </div>
@@ -144,12 +156,12 @@
                       <div class="fixed-head">
                         <span class="ft-title">작가 태그</span>
                         <span class="ft-ctl-label">위치</span>
-                        <span class="seg" id="artist_pos_group">
+                        <span class="seg" id="artist_pos_group" role="group" aria-label="작가 태그 위치">
                           <button type="button" class="seg-btn" data-pos="front">맨앞</button>
                           <button type="button" class="seg-btn active" data-pos="back">맨뒤</button>
                         </span>
                         <span class="ft-ctl-label">접두사</span>
-                        <span class="seg" id="artist_prefix_group">
+                        <span class="seg" id="artist_prefix_group" role="group" aria-label="작가 접두사">
                           <button type="button" class="seg-btn active" data-prefix="">없음</button>
                           <button type="button" class="seg-btn" data-prefix="@">@</button>
                           <button type="button" class="seg-btn" data-prefix="artist:">artist:</button>
@@ -160,7 +172,7 @@
                     </div>
                     <div class="fixed-head">
                       <span class="ft-ctl-label">두 태그가 같은 위치일 때 순서</span>
-                      <span class="seg" id="fixed_priority_group">
+                      <span class="seg" id="fixed_priority_group" role="group" aria-label="같은 위치일 때 순서">
                         <button type="button" class="seg-btn active" data-priority="quality">퀄리티 먼저</button>
                         <button type="button" class="seg-btn" data-priority="artist">작가 먼저</button>
                       </span>
@@ -217,7 +229,7 @@
                   <h2 class="section-title">벡터DB 단일태그 직접조회</h2>
                   <p class="help">LLM 전처리를 거치지 않고 입력한 단일 단어 그대로 벡터 DB를 검색하여 유사한 태그를 찾습니다.</p>
                 </div>
-                <input type="text" id="direct_query" placeholder="조회할 단어를 입력하세요 (예: 1girl)" />
+                <input type="text" id="direct_query" aria-label="조회할 단어" placeholder="조회할 단어를 입력하세요 (예: 1girl)" />
 
                 <div class="field">
                   <label for="direct_threshold">유사도 임계값 - 권장: 0.60</label>
@@ -229,7 +241,7 @@
 
                 <div class="field">
                   <span class="cb-label">카테고리 (중복 선택 가능 · 미선택 = 전체)</span>
-                  <div id="direct_categories" class="chip-group">
+                  <div id="direct_categories" class="chip-group" role="group" aria-label="조회할 카테고리">
                     <button type="button" class="cat-toggle" data-cat="0">일반</button>
                     <button type="button" class="cat-toggle" data-cat="1">작가</button>
                     <button type="button" class="cat-toggle" data-cat="3">작품</button>
@@ -240,7 +252,7 @@
 
                 <div class="field">
                   <span class="cb-label">태그 클릭 동작</span>
-                  <div id="direct_click_mode" class="toggle-row">
+                  <div id="direct_click_mode" class="toggle-row" role="group" aria-label="태그 클릭 동작">
                     <button type="button" class="mode-btn active" data-clickmode="copy">복사</button>
                     <button type="button" class="mode-btn" data-clickmode="danbooru">Danbooru 열기</button>
                   </div>
@@ -251,7 +263,7 @@
                   <div class="spinner" id="direct_spinner" hidden></div>
                 </button>
 
-                <div class="error-msg" id="direct_error_msg" hidden></div>
+                <div class="error-msg" id="direct_error_msg" role="alert" hidden></div>
 
                 <div class="tag-list" id="res_direct_db" hidden></div>
               </div>
@@ -274,7 +286,7 @@
               </div>
               <div class="checkbox-container">
                 <span class="option-label">가중치</span>
-                <span class="seg" id="weight_syntax_group">
+                <span class="seg" id="weight_syntax_group" role="group" aria-label="가중치 표기">
                   <button type="button" class="seg-btn active" data-syntax="local" title="(tag:1.2)">로컬</button>
                   <button type="button" class="seg-btn" data-syntax="nai" title="1.2::tag::">NAI</button>
                 </span>
@@ -309,10 +321,11 @@
               <!-- Danbooru태그 박스 (핵심 결과, 최상단) -->
               <div class="result-box" id="final_prompt_box">
                 <h3>Danbooru태그</h3>
-                <button type="button" class="copy-btn" data-copy="res_final_prompt">복사하기</button>
+                <button type="button" class="copy-btn" data-copy="res_final_prompt" aria-label="Danbooru 태그 복사하기">복사하기</button>
                 <div class="ac-wrap">
                   <textarea
                     id="final_prompt_edit"
+                    aria-label="Danbooru 태그 편집"
                     class="final-edit"
                     rows="3"
                     placeholder="Danbooru 태그 (쉼표로 구분). 직접 수정하면 아래 뱃지에 반영됩니다. (고정태그 제외)"
@@ -341,7 +354,7 @@
               <!-- 자연어 프롬프트 박스 (보조용) -->
               <div class="result-box" id="nl_prompt_box">
                 <h3>자연어 프롬프트 (보조용)</h3>
-                <button type="button" class="copy-btn" data-copy="res_nl_prompt">복사하기</button>
+                <button type="button" class="copy-btn" data-copy="res_nl_prompt" aria-label="자연어 프롬프트 복사하기">복사하기</button>
                 <div class="final-prompt" id="res_nl_prompt"></div>
                 <div id="unmatched_note" hidden></div>
                 <button type="button" class="btn-generate btn-secondary btn-compact" id="copy_all_btn">
@@ -394,6 +407,9 @@
       </main>
     </div>
 
+    <!-- 스크린리더용 진행 상황(state.js announce). 화면에는 보이지 않는다 -->
+    <div id="live_status" class="sr-only" role="status"></div>
+
     <!-- 생성 리포트 모달 (web/js/report.js 가 내용을 채운다) -->
     <div id="report_modal" class="report-overlay" hidden>
       <div class="report-dialog" role="dialog" aria-modal="true" aria-labelledby="report_title">
@@ -408,8 +424,8 @@
 
     <!-- 동일 IP 중복요청 거절 모달 -->
     <div id="dup_modal" class="dup-modal-overlay" hidden>
-      <div class="dup-modal-box" role="alertdialog" aria-labelledby="dup_modal_title">
-        <div class="dup-modal-icon">🚫</div>
+      <div class="dup-modal-box" role="alertdialog" aria-modal="true" aria-labelledby="dup_modal_title" aria-describedby="dup_modal_msg">
+        <div class="dup-modal-icon" aria-hidden="true">🚫</div>
         <h3 class="dup-modal-title" id="dup_modal_title">요청이 거절되었습니다</h3>
         <p id="dup_modal_msg" class="dup-modal-msg">동일 IP로 처리 중인 작업이 있습니다.</p>
         <p class="dup-modal-sub">이전 작업이 끝난 뒤 다시 시도해주세요.</p>

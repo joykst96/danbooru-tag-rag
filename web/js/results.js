@@ -4,12 +4,13 @@ import {
   parseTagWeight, formatTagWeight, bumpToken, readFormatOptions, formatTagText,
   applyTagFormatting, splitTokens,
 } from "./tag-format.js";
-import { tagInfo } from "./tag-data.js";
+import { ac, tagInfo } from "./tag-data.js";
 import {
   fixedSlots, withFixedTags, parsePassthroughNames, renderQualityBadges, syncArtistWeightMin,
 } from "./fixed-tags.js";
 import { renderDirectDBResults } from "./direct-search.js";
 import { doCopy, flashCopied } from "./clipboard.js";
+import { makeBadge, badgesIn, focusBadge } from "./badge.js";
 
 const EMPTY_HTML = (text) => `<span class="empty-note">${text}</span>`;
 
@@ -70,6 +71,7 @@ export function displayResults() {
     finalPromptBox.hidden = false;
     const finalContainer = $("res_final_prompt");
     finalContainer.innerHTML = "";
+    renderedTags = data.final_prompt;
 
     // 고정 뱃지 (클릭 삭제 없음, 색상 토큰 1개)
     const addFixedBadge = (txt) => {
@@ -97,43 +99,28 @@ export function displayResults() {
     const tagsArray = splitTokens(data.final_prompt);
 
     tagsArray.forEach((token, idx) => {
-      const el = document.createElement("span");
-      el.className = "tag deletable db-tag";
       // 토큰은 "tag" 또는 "(tag:1.2)". 가중치를 분리해 코어 태그로 설명/색상 매칭.
       const { tag: coreTag, weight } = parseTagWeight(token);
-      let tooltip;
-      const cleanTag = coreTag.trim();
-
-      if (tagInfo.has(cleanTag)) {
-        const info = tagInfo.get(cleanTag);
-        const descText = info.desc;
-        tooltip = (descText ? descText : "설명 없음") + "\n\n(휠: 가중치 ±0.1 · 클릭: 삭제)";
-        el.classList.add("tag-cat-" + info.category);
-      } else {
-        tooltip = "설명을 찾을 수 없습니다.\n\n(휠: 가중치 ±0.1 · 클릭: 삭제)";
-      }
-      el.setAttribute("data-tooltip", tooltip);
-
-      // 표시: 코어 태그에만 치환/이스케이프 적용, 가중치 표기는 그대로 감싼다.
-      el.textContent = formatTagWeight(formatTagText(coreTag, opts), weight);
-      if (Math.abs(weight - 1.0) > 1e-9) el.classList.add("weighted");
-
-      // 클릭 삭제 — 위치(idx) 기반으로 정확히 그 토큰만 제거(중복 태그 안전).
-      el.onclick = () => {
-        const toks = splitTokens(state.result.final_prompt);
-        toks.splice(idx, 1);
-        state.result.final_prompt = toks.join(", ");
-        syncFinalEditFromData();
-        displayResults();
-      };
-
-      // 휠 가중치 조절(호버 중). DB 태그 뱃지에만 건다(고정/패스스루/그리드 제외).
-      el.addEventListener("wheel", (e) => {
-        e.preventDefault();          // 페이지 스크롤 방지
-        const delta = e.deltaY < 0 ? 0.1 : -0.1;   // 위로 굴리면 +, 아래로 -
-        bumpTagWeight(idx, delta);
-      }, { passive: false });
-
+      const info = tagInfo.get(coreTag.trim());
+      const label = formatTagText(coreTag, opts);
+      const el = makeBadge("tag deletable db-tag", {
+        // 표시: 코어 태그에만 치환/이스케이프 적용, 가중치 표기는 그대로 감싼다.
+        text: formatTagWeight(label, weight),
+        name: label,
+        desc: info ? info.desc || "설명 없음"
+          : ac.ready ? "설명을 찾을 수 없습니다." : "설명을 불러오는 중입니다.",
+        // 위치(idx) 기반으로 정확히 그 토큰만 다룬다(중복 태그 안전).
+        weight: () => tokenWeight(state.result.final_prompt, idx),
+        bump: (delta) => bumpTagWeight(idx, delta),
+        remove: () => {
+          const toks = splitTokens(state.result.final_prompt);
+          toks.splice(idx, 1);
+          state.result.final_prompt = toks.join(", ");
+          syncFinalEditFromData();
+          displayResults();
+        },
+      });
+      if (info) el.classList.add("tag-cat-" + info.category);
       finalContainer.appendChild(el);
     });
 
@@ -248,7 +235,13 @@ function renderCharGrid(data, opts) {
   }
 }
 
-// 휠로 특정 토큰의 가중치를 delta(±0.1)만큼 조절하고 final_prompt 갱신.
+// 지금 뱃지로 그려져 있는 final_prompt(편집칸에서 나갈 때 다시 그릴지 판단용)
+let renderedTags = null;
+
+// 토큰 문자열에서 idx 번째 토큰의 가중치(없으면 1.0)
+const tokenWeight = (tokens, idx) => parseTagWeight(splitTokens(tokens)[idx]).weight;
+
+// 특정 토큰의 가중치를 delta(±0.1)만큼 조절하고 final_prompt 갱신.
 // idx 는 data.final_prompt 분해 배열에서의 위치(중복 태그 안전하게 위치 기반).
 function bumpTagWeight(idx, delta) {
   if (!state.result || !state.result.final_prompt) return;
@@ -274,24 +267,20 @@ function renderNlPhraseBadges() {
     return;
   }
   tokens.forEach((token, idx) => {
-    const el = document.createElement("span");
-    el.className = "tag deletable nl-phrase-badge";
     const { tag: core, weight } = parseTagWeight(token);
-    el.textContent = formatTagWeight(core, weight);  // 구는 치환/이스케이프 미적용(자연어)
-    if (Math.abs(weight - 1.0) > 1e-9) el.classList.add("weighted");
-    el.setAttribute("data-tooltip", "휠: 가중치 ±0.1 · 클릭: 삭제");
-    // 클릭 삭제 (위치 기반)
-    el.onclick = () => {
-      const toks = splitTokens(state.result.english_prompt);
-      toks.splice(idx, 1);
-      state.result.english_prompt = toks.join(", ");
-      renderNlPhraseBadges();
-    };
-    // 휠 가중치 (호버 중)
-    el.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      bumpNlPhraseWeight(idx, e.deltaY < 0 ? 0.1 : -0.1);
-    }, { passive: false });
+    const el = makeBadge("tag deletable nl-phrase-badge", {
+      text: formatTagWeight(core, weight),   // 구는 치환/이스케이프 미적용(자연어)
+      name: core,
+      desc: "",
+      weight: () => tokenWeight(state.result.english_prompt, idx),
+      bump: (delta) => bumpNlPhraseWeight(idx, delta),
+      remove: () => {
+        const toks = splitTokens(state.result.english_prompt);
+        toks.splice(idx, 1);
+        state.result.english_prompt = toks.join(", ");
+        renderNlPhraseBadges();
+      },
+    });
     c.appendChild(el);
   });
 }
@@ -325,11 +314,19 @@ export function onFinalEditInput() {
 }
 
 // textarea blur → 정규화된 값으로 뱃지 재렌더 + textarea 재동기화.
-export function onFinalEditBlur() {
+export function onFinalEditBlur(e) {
   // 드롭다운은 autocomplete.js 가 자기 blur 리스너로 닫는다.
   // (예전 코드는 여기서 정의되지 않은 hideAc 를 불러 ReferenceError 로 멈췄고, 그래서 아래 재렌더가 안 됐다.)
   onFinalEditInput();
+  // 바뀐 것이 없으면 다시 그리지 않는다. 뱃지를 새로 만들면 지금 누르거나 Tab 으로 옮겨 간 뱃지가 사라진다.
+  if (state.result && state.result.final_prompt === renderedTags) {
+    syncFinalEditFromData();
+    return;
+  }
+  const list = $("res_final_prompt");
+  const index = badgesIn(list).indexOf(e.relatedTarget);
   displayResults();
+  if (index >= 0) setTimeout(() => focusBadge(list, index));   // 새로 그린 같은 자리의 뱃지로
 }
 
 // ── 복사 ──

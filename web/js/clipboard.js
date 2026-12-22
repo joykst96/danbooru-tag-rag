@@ -1,3 +1,5 @@
+import { announce } from "./state.js";
+
 // 복사 성공 표시: 문구와 색(CSS .is-copied)을 잠깐 바꿨다가 되돌린다.
 // 표시 중에 다시 누르면 원래 문구는 처음 것을 그대로 쓰고 시간만 다시 잰다
 // (바뀐 문구를 원래 문구로 저장하면 "복사 완료!"로 굳는다).
@@ -9,6 +11,7 @@ export function flashCopied(el, text, ms, onRestore) {
   const original = prev ? prev.original : el.textContent;
   el.textContent = text;
   el.classList.add("is-copied");
+  announce("복사했습니다.");
   const timer = setTimeout(() => {
     flashing.delete(el);
     el.textContent = original;

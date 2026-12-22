@@ -6,7 +6,9 @@ const TABS = ["generate", "lookup"];
 function selectTab(name) {
   TABS.forEach((t) => {
     $("tab_" + t).hidden = t !== name;
-    $("tab_btn_" + t).setAttribute("aria-selected", String(t === name));
+    const btn = $("tab_btn_" + t);
+    btn.setAttribute("aria-selected", String(t === name));
+    btn.tabIndex = t === name ? 0 : -1;   // 탭끼리는 화살표로 옮긴다
   });
 }
 
@@ -31,10 +33,20 @@ function updateSummaries() {
 }
 
 export function initSidePanel() {
-  TABS.forEach((t) => $("tab_btn_" + t).addEventListener("click", () => selectTab(t)));
+  TABS.forEach((t, i) => {
+    const btn = $("tab_btn_" + t);
+    btn.addEventListener("click", () => selectTab(t));
+    btn.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const next = TABS[(i + (e.key === "ArrowRight" ? 1 : -1) + TABS.length) % TABS.length];
+      selectTab(next);
+      $("tab_btn_" + next).focus();
+    });
+  });
+  selectTab(TABS[0]);
 
-  // 각 컨트롤의 처리(main.js)가 먼저 돌고, 여기로 올라왔을 때 값을 읽는다.
-  ["click", "input", "change"].forEach((type) => $("tab_generate").addEventListener(type, updateSummaries));
+  // 각 컨트롤의 처리(main.js)가 먼저 돌고, 여기로 올라왔을 때 값을 읽는다. 태그 조절 창(badge.js)은 패널 밖에 있어서 문서에서 듣는다.
+  ["click", "input", "change", "keyup"].forEach((type) => document.addEventListener(type, updateSummaries));
   updateSummaries();
 
   // Ctrl+Enter(맥은 Cmd)로 생성. 결과 칸에서는 받지 않는다(고치던 태그가 새 생성으로 지워진다).
@@ -42,7 +54,7 @@ export function initSidePanel() {
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.isComposing) return;
     if ($("tab_generate").hidden || !$("report_modal").hidden || !$("dup_modal").hidden) return;
-    if ($("result_panel").contains(e.target)) return;
+    if (e.target.closest("#result_panel, .badge-menu")) return;
     e.preventDefault();
     $("generate_btn").click();   // 생성 중이면 버튼이 잠겨 있어 아무 일도 없다
   });
@@ -50,7 +62,10 @@ export function initSidePanel() {
   // 좁은 화면에서는 결과가 묘사와 설정 사이에 있다. 생성이 시작되면(aria-busy) 그쪽을 보여준다.
   $("generate_btn").addEventListener("click", () => {
     if ($("result_panel").getAttribute("aria-busy") && matchMedia("(max-width: 900px)").matches) {
-      $("result_panel").scrollIntoView({ behavior: "smooth", block: "start" });
+      $("result_panel").scrollIntoView({
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        block: "start",
+      });
     }
   });
 }

@@ -1,6 +1,6 @@
 // 진입점: 마크업의 버튼·입력에 동작을 연결하고 초기 상태를 만든다.
 // (예전 인라인 onclick/oninput 속성을 여기로 옮겼다. 마크업은 index.html 에만 있다.)
-import { state, $ } from "./state.js";
+import { state, $, setActive } from "./state.js";
 import { initTooltip } from "./tooltip.js";
 import { acEnsureLoaded, setOnTagDataBuilt } from "./tag-data.js";
 import { makeAutocomplete } from "./autocomplete.js";
@@ -19,6 +19,7 @@ import { generateTags, cancelGenerate, closeDuplicateModal } from "./generate.js
 import { expandScene, undoExpand, onPromptInput } from "./expand.js";
 import { initReport, refreshReport } from "./report.js";
 import { initSidePanel } from "./side-panel.js";
+import { initSettings } from "./settings.js";
 
 const on = (el, type, fn) => el.addEventListener(type, fn);
 const each = (selector, fn) => document.querySelectorAll(selector).forEach(fn);
@@ -56,8 +57,16 @@ bindSliderValue("direct_threshold", "direct_threshold_val", 2);
 on($("generate_btn"), "click", generateTags);
 on($("cancel_btn"), "click", cancelGenerate);
 on(document.querySelector("#dup_modal .dup-modal-btn"), "click", closeDuplicateModal);
+// 버튼이 하나뿐인 안내라 Tab 은 그 버튼에 머문다
+on($("dup_modal"), "keydown", (e) => {
+  if (e.key === "Escape") closeDuplicateModal();
+  if (e.key === "Tab") e.preventDefault();
+});
 
 // ── 직접조회 ──
+on($("direct_query"), "keydown", (e) => {
+  if (e.key === "Enter" && !e.isComposing && !$("direct_search_btn").disabled) searchDirectDB();
+});
 each("#direct_categories .cat-toggle", (b) => on(b, "click", () => toggleCat(b)));
 each("#direct_click_mode .mode-btn", (b) => on(b, "click", () => setDirectClickMode(b.dataset.clickmode)));
 on($("direct_search_btn"), "click", searchDirectDB);
@@ -68,10 +77,10 @@ const finalEdit = $("final_prompt_edit");
 on(finalEdit, "input", onFinalEditInput);
 on(finalEdit, "blur", onFinalEditBlur);
 makeAutocomplete(finalEdit, $("ac_dropdown"), { onChoose: onFinalEditInput });
-// 태그 데이터(CSV 약 20MB) 로드 시점: 편집칸 첫 포커스, 생성 요청, 직접조회 요청(generate.js·direct-search.js).
+// 태그 데이터(CSV, 압축해서 약 7MB) 로드 시점: 편집칸 첫 포커스, 생성 요청, 직접조회 요청(generate.js·direct-search.js).
 // 결과 뱃지 호버 설명(tagInfo)도 이 데이터를 쓴다. 예전엔 편집칸 포커스에서만 로드해서,
 // 편집칸을 안 건드리면 뱃지가 전부 "설명을 찾을 수 없습니다"였다.
-// 페이지 로드 때 받지 않는 건 생성하지 않는 방문자까지 20MB를 받지 않게 하려는 것.
+// 페이지 로드 때 받지 않는 건 생성하지 않는 방문자까지 그만큼을 받지 않게 하려는 것.
 finalEdit.addEventListener("focus", acEnsureLoaded, { once: true });
 // 데이터가 결과보다 늦게 준비되면 이미 뜬 뱃지의 설명·카테고리 색을 다시 채운다.
 setOnTagDataBuilt(() => {
@@ -85,8 +94,10 @@ each(".copy-btn[data-copy]", (b) => on(b, "click", () => copyToClipboard(b.datas
 on($("copy_all_btn"), "click", copyAll);
 
 // ── 초기 상태 ──
-syncNlOnly();   // 브라우저가 새로고침 때 스위치 값을 되살린 경우에도 화면을 맞춘다
+each(".mode-btn, .tone-btn, .cat-toggle, .seg-btn", (b) => setActive(b, b.classList.contains("active")));   // aria-pressed 를 마크업의 켜짐 표시에 맞춘다
+initSettings();   // 지난번 설정을 되살린다. 아래는 되살린 값에 화면을 맞춘다
+syncNlOnly();
 setRandomPlaceholder();
-addArtistRow();
+if (!document.querySelector("#artist_rows .artist-row")) addArtistRow();
 renderQualityBadges();
 initSidePanel();   // 맨 뒤: 위에서 맞춘 값을 읽어 제목 줄에 적는다

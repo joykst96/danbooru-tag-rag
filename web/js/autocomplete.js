@@ -41,7 +41,15 @@ export function makeAutocomplete(ta, pop, { onChoose } = {}) {
   let token = null;
   let debounce = 0;
 
+  // 포커스는 입력칸에 둔 채로 고른 후보를 스크린리더에 알린다
+  pop.setAttribute("role", "listbox");
+  pop.setAttribute("aria-label", "태그 후보");
+  ta.setAttribute("aria-autocomplete", "list");
+  ta.setAttribute("aria-controls", pop.id);
+  const optionId = (i) => `${pop.id}_${i}`;
+
   function close() {
+    ta.removeAttribute("aria-activedescendant");
     pop.innerHTML = "";
     pop.style.display = "none";
     items = []; active = -1; token = null;
@@ -53,7 +61,7 @@ export function makeAutocomplete(ta, pop, { onChoose } = {}) {
       const aliasHtml = r.alias ? `<span class="ac-alias">${acHighlight(r.alias, q)}</span>` : "";
       const catHtml = r.cat ? `<span class="ac-badge ac-badge-cat">${acEscape(r.cat)}</span>` : "";
       return (
-        `<div class="ac-item${i === active ? " active" : ""}" data-i="${i}">` +
+        `<div class="ac-item${i === active ? " active" : ""}" data-i="${i}" id="${optionId(i)}" role="option" aria-selected="${i === active}">` +
         `<div class="ac-row1">` +
         `<span class="ac-tag">${acHighlight(r.tag.replace(/_/g, " "), q)}</span>` +
         `<span class="ac-count">${acFmtCount(r.pc)}</span>` +
@@ -63,6 +71,7 @@ export function makeAutocomplete(ta, pop, { onChoose } = {}) {
       );
     }).join("");
     pop.style.display = "block";
+    if (active >= 0) ta.setAttribute("aria-activedescendant", optionId(active));
     [...pop.children].forEach((el) => {
       el.onmousedown = (e) => { e.preventDefault(); choose(+el.dataset.i); };
     });
