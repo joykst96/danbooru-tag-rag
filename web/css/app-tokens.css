@@ -156,6 +156,7 @@
 
   /* ---------------- 레이어 ---------------- */
   --layer-dropdown: var(--z-dropdown);
+  --layer-sticky: var(--z-sticky);
   --layer-modal: var(--z-modal);
   --layer-tooltip: var(--z-toast);
 }

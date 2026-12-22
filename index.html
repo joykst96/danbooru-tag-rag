@@ -16,363 +16,382 @@
     <script type="module" src="/web/js/main.js"></script>
   </head>
   <body>
-    <div class="wrap">
-      <header class="header">
+    <!-- 화면 한 장: 상단 줄 + 작업 영역(왼쪽 설정, 오른쪽 결과). 데스크톱은 두 열이 각자 스크롤하고 생성 버튼은 왼쪽 아래에 고정된다.
+         900px 아래에서는 묘사 → 결과 → 설정 순서로 풀리고 생성 버튼은 화면 아래에 붙는다(layout.css). 데이터 출처는 결과 열 맨 아래. -->
+    <div class="app">
+      <header class="app-bar">
         <h1>Danbooru Prompt Helper</h1>
-        <p class="subtitle">
-          입력하신 한국어 묘사를 바탕으로 가장 적합한 Danbooru 태그와 자연어 프롬프트를 생성합니다.
-        </p>
-        <div class="legend">
-          <span class="tag tag-cat-0">일반태그</span>
-          <span class="tag tag-cat-1">작가태그</span>
-          <span class="tag tag-cat-3">작품태그</span>
-          <span class="tag tag-cat-4">캐릭터</span>
-          <span class="tag fixed-badge">고정태그</span>
-          <span class="tag passthrough-badge">패스스루</span>
-          <span class="tag tag-cat-5">메타태그</span>
-        </div>
+        <p class="subtitle">한국어 묘사를 Danbooru 태그와 자연어 프롬프트로</p>
       </header>
 
-      <div class="main-grid">
-        <!-- 왼쪽 패널: 입력부 -->
-        <div class="panel input-panel">
-          <div class="section-head">
-            <h2 class="section-title">LLM 태그 생성 (권장)</h2>
-            <p class="help">한국어 묘사를 바탕으로 LLM이 맥락을 파악하여 최적의 Danbooru 태그를 추출합니다.</p>
+      <main class="work">
+        <section class="side" aria-label="입력과 설정">
+          <div class="side-tabs" role="tablist">
+            <button type="button" class="side-tab" role="tab" id="tab_btn_generate" aria-controls="tab_generate" aria-selected="true">생성</button>
+            <button type="button" class="side-tab" role="tab" id="tab_btn_lookup" aria-controls="tab_lookup" aria-selected="false">태그 조회</button>
           </div>
 
-          <!-- 1. 모드 토글: 기본 / 고급(인물 분할) -->
-          <div id="mode_toggle" class="toggle-row">
-            <button type="button" id="mode_basic_btn" class="mode-btn active">기본</button>
-            <button type="button" id="mode_split_btn" class="mode-btn">고급 (인물 분할)</button>
-          </div>
+          <!-- 생성 탭 -->
+          <div class="side-pane" id="tab_generate" role="tabpanel" aria-labelledby="tab_btn_generate">
+            <div class="side-scroll">
+              <div class="compose">
+                <div id="mode_toggle" class="toggle-row">
+                  <button type="button" id="mode_basic_btn" class="mode-btn active">기본</button>
+                  <button type="button" id="mode_split_btn" class="mode-btn">고급 (인물 분할)</button>
+                </div>
 
-          <!-- 2. 입력칸 (최상단) -->
-          <div id="basic_input" class="field">
-            <!-- 라벨 줄 오른쪽의 장면 채우기: 입력을 구체적인 장면 묘사로 다시 써서 입력칸에 넣는다(/api/expand, expand.js). 태그 생성은 따로 누른다.
-                 입력칸에 딸린 동작이라 입력칸 머리에 둔다(결과 상자의 "복사하기"와 같은 자리·같은 모양). -->
-            <div class="field-head">
-              <label for="prompt">이미지 묘사 (한국어)</label>
-              <div class="field-actions">
-                <button type="button" class="copy-btn field-action" id="expand_undo_btn" hidden>원래 입력으로</button>
-                <button type="button" class="copy-btn field-action" id="expand_btn">
-                  <span>장면 채우기</span>
-                  <div class="spinner" id="expand_spinner" hidden></div>
+                <div id="basic_input" class="field">
+                  <!-- 라벨 줄 오른쪽의 장면 채우기: 입력을 구체적인 장면 묘사로 다시 써서 입력칸에 넣는다(/api/expand, expand.js). 태그 생성은 따로 누른다.
+                       입력칸에 딸린 동작이라 입력칸 머리에 둔다(결과 상자의 "복사하기"와 같은 자리·같은 모양). -->
+                  <div class="field-head">
+                    <label for="prompt">이미지 묘사 (한국어)</label>
+                    <div class="field-actions">
+                      <button type="button" class="copy-btn field-action" id="expand_undo_btn" hidden>원래 입력으로</button>
+                      <button type="button" class="copy-btn field-action" id="expand_btn">
+                        <span>장면 채우기</span>
+                        <div class="spinner" id="expand_spinner" hidden></div>
+                      </button>
+                    </div>
+                  </div>
+                  <textarea
+                    id="prompt"
+                    placeholder="원하는 이미지를 묘사해주세요.&#10;(예: 비 내리는 밤거리를 우산을 쓰고 걸어가는 보라색 긴 머리의 고양이 귀 소녀)"
+                  ></textarea>
+                  <p class="help">
+                    짧게만 적었거나 비워 뒀다면 <strong>장면 채우기</strong>를 눌러 보세요. 적은 내용은 살리고 복장·표정·배경을 채운 문장을 입력칸에 넣습니다.<br />
+                    <span class="text-soft">이미 자세히 쓴 묘사는 누르지 않고 바로 생성하는 쪽이 더 정확합니다.</span>
+                  </p>
+                </div>
+
+                <div id="split_input" class="stack" hidden>
+                  <p class="help-lead">
+                    인물마다 칸을 나눠 입력합니다.<br />
+                    다인물 장면에서 인물이 섞이는 걸 막고, 캐릭터 이름을 살린 자연어 프롬프트를 만듭니다.<br />
+                    <span class="text-soft">작품명·캐릭터명은 비워도 됩니다 (묘사만 입력 가능).</span>
+                  </p>
+                  <div id="char_blocks" class="stack"></div>
+                  <button type="button" class="add-char-btn" id="add_char_btn">+ 인물 추가</button>
+                  <div class="char-block char-block-bg field">
+                    <label class="cb-label" for="bg_desc">배경 / 공통 요소 (한국어)</label>
+                    <textarea id="bg_desc" class="cb-textarea" rows="2"
+                      placeholder="예: 비 내리는 밤거리, 네온사인, 벚꽃잎 흩날림"></textarea>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <span class="field-label">자연어 톤</span>
+                  <div class="chip-group" id="nl_tone_group">
+                    <button type="button" class="tone-btn active" data-tone="rich" data-temp="0.4">묘사적</button>
+                    <button type="button" class="tone-btn" data-tone="plain" data-temp="0.35">담백</button>
+                    <button type="button" class="tone-btn" data-tone="phrase" data-temp="0.25">단어형+</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 접힌 제목 줄 오른쪽에 지금 값이 보인다(side-panel.js) -->
+              <div class="params">
+                <details class="fold" id="fold_options">
+                  <summary><span>생성 옵션</span><span class="fold-sum" id="fold_options_sum"></span></summary>
+                  <div class="fold-body">
+                    <div id="search_range_section" class="field">
+                      <span class="field-label">태그 검색 범위</span>
+                      <div id="search_pool_categories" class="chip-group">
+                        <button type="button" class="cat-toggle active" data-pool="0">일반</button>
+                        <button type="button" class="cat-toggle" data-pool="1">작가</button>
+                        <button type="button" class="cat-toggle" data-pool="3">작품</button>
+                        <button type="button" class="cat-toggle" data-pool="4">캐릭터</button>
+                        <button type="button" class="cat-toggle" data-pool="5">메타</button>
+                      </div>
+                      <p class="help text-warning">
+                        ※ 어느 종류의 태그를 검색할지 고릅니다. 일반 외 카테고리를 넣으면 출력 태그 품질이 떨어질 수 있습니다.
+                      </p>
+                    </div>
+                    <!-- 자연어만(기본 모드 전용): 태그 검색을 건너뛰고 자연어 프롬프트만 만든다(요청 nl_only). 켜면 태그 쪽 설정은 숨는다(input-form.js syncNlOnly). -->
+                    <div class="checkbox-container" id="nl_only_row">
+                      <input type="checkbox" class="switch" id="nl_only" />
+                      <label for="nl_only">자연어만 만들기</label>
+                      <span class="help">태그 검색을 건너뛰어 빠릅니다. 이미 태그를 갖고 있을 때 쓰세요</span>
+                    </div>
+                    <div class="checkbox-container" id="include_phrases_row">
+                      <input type="checkbox" class="switch" id="include_phrases" checked />
+                      <label for="include_phrases">맞는 태그가 없을 때 영어 구로 넣기</label>
+                      <span class="help">끄면 Danbooru 태그만 남습니다 (다음 생성부터)</span>
+                    </div>
+                  </div>
+                </details>
+                <details class="fold" id="fold_fixed">
+                  <summary><span>고정 태그</span><span class="fold-sum" id="fold_fixed_sum"></span></summary>
+                  <div class="fold-body">
+                    <p class="help-lead">
+                      LLM·DB를 거치지 않고 결과 태그 앞(퀄리티)·뒤(작가)에 그대로 붙습니다.<br />
+                      쉼표로 구분해 여러 개 입력할 수 있습니다.<br />
+                      <span class="text-warning">※ 고정 태그는 언더스코어 치환·괄호 이스케이프가 적용되지 않고 입력 그대로 출력됩니다.</span>
+                    </p>
+                    <div class="fixed-group">
+                      <div class="fixed-head">
+                        <span class="ft-title">퀄리티 태그</span>
+                        <span class="ft-ctl-label">위치</span>
+                        <span class="seg" id="quality_pos_group">
+                          <button type="button" class="seg-btn active" data-pos="front">맨앞</button>
+                          <button type="button" class="seg-btn" data-pos="back">맨뒤</button>
+                        </span>
+                      </div>
+                      <input type="text" id="fixed_quality" class="cb-input"
+                        placeholder="예: masterpiece, best quality, amazing quality" />
+                      <div class="tag-list" id="quality_badges"></div>
+                    </div>
+                    <div class="fixed-group">
+                      <div class="fixed-head">
+                        <span class="ft-title">작가 태그</span>
+                        <span class="ft-ctl-label">위치</span>
+                        <span class="seg" id="artist_pos_group">
+                          <button type="button" class="seg-btn" data-pos="front">맨앞</button>
+                          <button type="button" class="seg-btn active" data-pos="back">맨뒤</button>
+                        </span>
+                        <span class="ft-ctl-label">접두사</span>
+                        <span class="seg" id="artist_prefix_group">
+                          <button type="button" class="seg-btn active" data-prefix="">없음</button>
+                          <button type="button" class="seg-btn" data-prefix="@">@</button>
+                          <button type="button" class="seg-btn" data-prefix="artist:">artist:</button>
+                        </span>
+                      </div>
+                      <div id="artist_rows" class="stack-sm"></div>
+                      <button type="button" class="add-char-btn" id="add_artist_btn">+ 작가 추가</button>
+                    </div>
+                    <div class="fixed-head">
+                      <span class="ft-ctl-label">두 태그가 같은 위치일 때 순서</span>
+                      <span class="seg" id="fixed_priority_group">
+                        <button type="button" class="seg-btn active" data-priority="quality">퀄리티 먼저</button>
+                        <button type="button" class="seg-btn" data-priority="artist">작가 먼저</button>
+                      </span>
+                    </div>
+                  </div>
+                </details>
+                <details class="fold" id="fold_temp">
+                  <summary><span>자연어 온도</span><span class="fold-sum" id="fold_temp_sum"></span></summary>
+                  <div class="fold-body">
+                    <div class="section-head">
+                      <h3 class="sub-title">자연어 생성기 온도 (Temperature)</h3>
+                      <p class="help">
+                        낮을수록 기계적으로 변수 없이 주어진 일을 하고, 높을수록 창의성이 늘어납니다.<br/>
+                        (너무 높으면 미친 소리를 하기 시작합니다.) 태그 분해·선택 단계는 항상 0으로 고정됩니다.
+                      </p>
+                    </div>
+
+                    <div class="field">
+                      <label for="nl_temp">온도 (톤별 권장: 묘사적 0.4 · 담백 0.35 · 단어형+ 0.25)</label>
+                      <div class="slider-group">
+                        <input type="range" id="nl_temp" min="0.0" max="1.5" step="0.1" value="0.4" />
+                        <span class="val-display" id="nl_temp_val">0.4</span>
+                      </div>
+                      <p class="help">
+                        자연어 프롬프트를 얼마나 창의적이고 다채롭게 묘사할지 결정합니다.<br/>
+                        낮추면 딱딱해지고 높이면 풍부해지지만, 과하면 묘사가 엇나갈 수 있습니다.<br/>
+                        <span class="text-soft">위에서 톤을 고르면 이 값이 권장값으로 맞춰집니다.</span>
+                      </p>
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <!-- 항상 보이는 실행 줄 -->
+            <div class="go">
+              <div class="error-msg" id="error_msg" role="alert" hidden></div>
+              <div class="go-row">
+                <button type="button" class="btn-generate" id="generate_btn" aria-keyshortcuts="Control+Enter">
+                  <span>태그 생성하기</span>
+                  <kbd>Ctrl+Enter</kbd>
+                  <div class="spinner" id="spinner" hidden></div>
                 </button>
+                <button type="button" class="btn-generate btn-secondary" id="cancel_btn" hidden>중단</button>
               </div>
             </div>
-            <textarea
-              id="prompt"
-              placeholder="원하는 이미지를 묘사해주세요.&#10;(예: 비 내리는 밤거리를 우산을 쓰고 걸어가는 보라색 긴 머리의 고양이 귀 소녀)"
-            ></textarea>
-            <p class="help">
-              짧게만 적었거나 비워 뒀다면 <strong>장면 채우기</strong>를 눌러 보세요. 적은 내용은 살리고 복장·표정·배경을 채운 문장을 입력칸에 넣습니다.<br />
-              <span class="text-soft">이미 자세히 쓴 묘사는 누르지 않고 바로 생성하는 쪽이 더 정확합니다.</span>
-            </p>
           </div>
 
-          <div id="split_input" class="stack" hidden>
-            <p class="help-lead">
-              인물마다 칸을 나눠 입력합니다.<br />
-              다인물 장면에서 인물이 섞이는 걸 막고, 캐릭터 이름을 살린 자연어 프롬프트를 만듭니다.<br />
-              <span class="text-soft">작품명·캐릭터명은 비워도 됩니다 (묘사만 입력 가능).</span>
-            </p>
-            <div id="char_blocks" class="stack"></div>
-            <button type="button" class="add-char-btn" id="add_char_btn">+ 인물 추가</button>
-            <div class="char-block char-block-bg field">
-              <label class="cb-label" for="bg_desc">배경 / 공통 요소 (한국어)</label>
-              <textarea id="bg_desc" class="cb-textarea" rows="2"
-                placeholder="예: 비 내리는 밤거리, 네온사인, 벚꽃잎 흩날림"></textarea>
-            </div>
-          </div>
-
-          <!-- 3. 자연어 톤 (전면 노출) -->
-          <div class="field">
-            <span class="field-label">자연어 톤</span>
-            <div class="chip-group" id="nl_tone_group">
-              <button type="button" class="tone-btn active" data-tone="rich" data-temp="0.4">묘사적</button>
-              <button type="button" class="tone-btn" data-tone="plain" data-temp="0.35">담백</button>
-              <button type="button" class="tone-btn" data-tone="phrase" data-temp="0.25">단어형+</button>
-            </div>
-          </div>
-
-          <!-- 4. 태그 검색 범위 (기본 모드 전용 — 고급 모드는 4-step 본선/cat3·4 검색 사용) -->
-          <div id="search_range_section" class="field">
-            <span class="field-label">태그 검색 범위</span>
-            <div id="search_pool_categories" class="chip-group">
-              <button type="button" class="cat-toggle active" data-pool="0">일반</button>
-              <button type="button" class="cat-toggle" data-pool="1">작가</button>
-              <button type="button" class="cat-toggle" data-pool="3">작품</button>
-              <button type="button" class="cat-toggle" data-pool="4">캐릭터</button>
-              <button type="button" class="cat-toggle" data-pool="5">메타</button>
-            </div>
-            <p class="help text-warning">
-              ※ 어느 종류의 태그를 검색할지 고릅니다. 일반 외 카테고리를 넣으면 출력 태그 품질이 떨어질 수 있습니다.
-            </p>
-          </div>
-
-          <!-- 5. 출력 형식 옵션 -->
-          <div class="option-list">
-            <!-- 자연어만(기본 모드 전용): 태그 검색을 건너뛰고 자연어 프롬프트만 만든다(요청 nl_only). 켜면 태그 쪽 설정은 숨는다(input-form.js syncNlOnly). -->
-            <div class="checkbox-container" id="nl_only_row">
-              <input type="checkbox" class="switch" id="nl_only" />
-              <label for="nl_only">자연어만 만들기</label>
-              <span class="help">태그 검색을 건너뛰어 빠릅니다. 이미 태그를 갖고 있을 때 쓰세요</span>
-            </div>
-            <div class="checkbox-container" id="include_phrases_row">
-              <input type="checkbox" class="switch" id="include_phrases" checked />
-              <label for="include_phrases">맞는 태그가 없을 때 영어 구로 넣기</label>
-              <span class="help">끄면 Danbooru 태그만 남습니다 (다음 생성부터)</span>
-            </div>
-            <div class="checkbox-container">
-              <input type="checkbox" class="switch" id="replace_underscores" />
-              <label for="replace_underscores">언더스코어(_)를 공백으로 치환</label>
-            </div>
-            <div class="checkbox-container">
-              <input type="checkbox" class="switch" id="escape_parentheses" />
-              <label for="escape_parentheses">소괄호 '()' 이스케이프 '\(\)' 처리</label>
-            </div>
-            <div class="checkbox-container">
-              <span class="option-label">가중치 표기</span>
-              <span class="seg" id="weight_syntax_group">
-                <button type="button" class="seg-btn active" data-syntax="local">로컬</button>
-                <button type="button" class="seg-btn" data-syntax="nai">NAI</button>
-              </span>
-              <span class="help">로컬 <code>(tag:1.2)</code> · NAI <code>1.2::tag::</code></span>
-            </div>
-          </div>
-
-          <!-- 6. 접이식 설정: 고정 태그 + 온도 미세조정 (입력 아래) -->
-          <details class="advanced-settings">
-            <summary>고정 태그 (Danbooru 태그 앞뒤 고정)</summary>
-            <div class="settings-content">
-              <p class="help-lead">
-                LLM·DB를 거치지 않고 결과 태그 앞(퀄리티)·뒤(작가)에 그대로 붙습니다.<br />
-                쉼표로 구분해 여러 개 입력할 수 있습니다.<br />
-                <span class="text-warning">※ 고정 태그는 언더스코어 치환·괄호 이스케이프가 적용되지 않고 입력 그대로 출력됩니다.</span>
-              </p>
-              <div class="fixed-group">
-                <div class="fixed-head">
-                  <span class="ft-title">퀄리티 태그</span>
-                  <span class="ft-ctl-label">위치</span>
-                  <span class="seg" id="quality_pos_group">
-                    <button type="button" class="seg-btn active" data-pos="front">맨앞</button>
-                    <button type="button" class="seg-btn" data-pos="back">맨뒤</button>
-                  </span>
+          <!-- 태그 조회 탭: 벡터DB 단일태그 직접조회 -->
+          <div class="side-pane" id="tab_lookup" role="tabpanel" aria-labelledby="tab_btn_lookup" hidden>
+            <div class="side-scroll">
+              <div class="direct-section">
+                <div class="section-head">
+                  <h2 class="section-title">벡터DB 단일태그 직접조회</h2>
+                  <p class="help">LLM 전처리를 거치지 않고 입력한 단일 단어 그대로 벡터 DB를 검색하여 유사한 태그를 찾습니다.</p>
                 </div>
-                <input type="text" id="fixed_quality" class="cb-input"
-                  placeholder="예: masterpiece, best quality, amazing quality" />
-                <div class="tag-list" id="quality_badges"></div>
-              </div>
-              <div class="fixed-group">
-                <div class="fixed-head">
-                  <span class="ft-title">작가 태그</span>
-                  <span class="ft-ctl-label">위치</span>
-                  <span class="seg" id="artist_pos_group">
-                    <button type="button" class="seg-btn" data-pos="front">맨앞</button>
-                    <button type="button" class="seg-btn active" data-pos="back">맨뒤</button>
-                  </span>
-                  <span class="ft-ctl-label">접두사</span>
-                  <span class="seg" id="artist_prefix_group">
-                    <button type="button" class="seg-btn active" data-prefix="">없음</button>
-                    <button type="button" class="seg-btn" data-prefix="@">@</button>
-                    <button type="button" class="seg-btn" data-prefix="artist:">artist:</button>
-                  </span>
+                <input type="text" id="direct_query" placeholder="조회할 단어를 입력하세요 (예: 1girl)" />
+
+                <div class="field">
+                  <label for="direct_threshold">유사도 임계값 - 권장: 0.60</label>
+                  <div class="slider-group">
+                    <input type="range" id="direct_threshold" min="0.3" max="1.0" step="0.01" value="0.60" />
+                    <span class="val-display" id="direct_threshold_val">0.60</span>
+                  </div>
                 </div>
-                <div id="artist_rows" class="stack-sm"></div>
-                <button type="button" class="add-char-btn" id="add_artist_btn">+ 작가 추가</button>
+
+                <div class="field">
+                  <span class="cb-label">카테고리 (중복 선택 가능 · 미선택 = 전체)</span>
+                  <div id="direct_categories" class="chip-group">
+                    <button type="button" class="cat-toggle" data-cat="0">일반</button>
+                    <button type="button" class="cat-toggle" data-cat="1">작가</button>
+                    <button type="button" class="cat-toggle" data-cat="3">작품</button>
+                    <button type="button" class="cat-toggle" data-cat="4">캐릭터</button>
+                    <button type="button" class="cat-toggle" data-cat="5">메타</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <span class="cb-label">태그 클릭 동작</span>
+                  <div id="direct_click_mode" class="toggle-row">
+                    <button type="button" class="mode-btn active" data-clickmode="copy">복사</button>
+                    <button type="button" class="mode-btn" data-clickmode="danbooru">Danbooru 열기</button>
+                  </div>
+                </div>
+
+                <button type="button" class="btn-generate btn-secondary" id="direct_search_btn">
+                  <span>조회하기</span>
+                  <div class="spinner" id="direct_spinner" hidden></div>
+                </button>
+
+                <div class="error-msg" id="direct_error_msg" hidden></div>
+
+                <div class="tag-list" id="res_direct_db" hidden></div>
               </div>
-              <div class="fixed-head">
-                <span class="ft-ctl-label">두 태그가 같은 위치일 때 순서</span>
-                <span class="seg" id="fixed_priority_group">
-                  <button type="button" class="seg-btn active" data-priority="quality">퀄리티 먼저</button>
-                  <button type="button" class="seg-btn" data-priority="artist">작가 먼저</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 오른쪽: 결과 + 데이터 출처. 데스크톱은 이 열이 통째로 스크롤한다 -->
+        <div class="stage-col">
+          <section class="stage" id="result_panel" aria-label="결과">
+            <!-- 표기 설정: 이미 나온 결과와 조회 결과에 바로 적용된다 -->
+            <div class="stage-bar" role="group" aria-label="태그 표기">
+              <div class="checkbox-container">
+                <input type="checkbox" class="switch" id="replace_underscores" />
+                <label for="replace_underscores">언더스코어(_)를 공백으로</label>
+              </div>
+              <div class="checkbox-container">
+                <input type="checkbox" class="switch" id="escape_parentheses" />
+                <label for="escape_parentheses">괄호 이스케이프 <code>\(\)</code></label>
+              </div>
+              <div class="checkbox-container">
+                <span class="option-label">가중치</span>
+                <span class="seg" id="weight_syntax_group">
+                  <button type="button" class="seg-btn active" data-syntax="local" title="(tag:1.2)">로컬</button>
+                  <button type="button" class="seg-btn" data-syntax="nai" title="1.2::tag::">NAI</button>
                 </span>
               </div>
             </div>
-          </details>
 
-          <details class="advanced-settings">
-            <summary>온도 미세조정 (고급)</summary>
-            <div class="settings-content">
-              <div class="section-head">
-                <h3 class="sub-title">자연어 생성기 온도 (Temperature)</h3>
-                <p class="help">
-                  낮을수록 기계적으로 변수 없이 주어진 일을 하고, 높을수록 창의성이 늘어납니다.<br/>
-                  (너무 높으면 미친 소리를 하기 시작합니다.) 태그 분해·선택 단계는 항상 0으로 고정됩니다.
-                </p>
-              </div>
+            <div id="empty_state" class="empty-state">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.5"
+                  d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
+                />
+              </svg>
+              <p class="idle-only">
+                한국어 묘사를 입력하고 생성 버튼을 누르면<br />여기에 결과가
+                표시됩니다.
+              </p>
+              <p class="busy-only">
+                결과를 만들고 있습니다.<br />태그가 먼저 나오고 자연어가 이어집니다.
+              </p>
+              <p id="queue_msg" class="queue-msg" hidden></p>
+            </div>
 
-              <div class="field">
-                <label for="nl_temp">온도 (톤별 권장: 묘사적 0.4 · 담백 0.35 · 단어형+ 0.25)</label>
-                <div class="slider-group">
-                  <input type="range" id="nl_temp" min="0.0" max="1.5" step="0.1" value="0.4" />
-                  <span class="val-display" id="nl_temp_val">0.4</span>
+            <div class="results-container" id="results_container" hidden>
+              <!-- Danbooru태그 박스 (핵심 결과, 최상단) -->
+              <div class="result-box" id="final_prompt_box">
+                <h3>Danbooru태그</h3>
+                <button type="button" class="copy-btn" data-copy="res_final_prompt">복사하기</button>
+                <div class="ac-wrap">
+                  <textarea
+                    id="final_prompt_edit"
+                    class="final-edit"
+                    rows="3"
+                    placeholder="Danbooru 태그 (쉼표로 구분). 직접 수정하면 아래 뱃지에 반영됩니다. (고정태그 제외)"
+                    autocomplete="off"
+                  ></textarea>
+                  <div id="ac_dropdown" class="ac-dropdown"></div>
                 </div>
-                <p class="help">
-                  자연어 프롬프트를 얼마나 창의적이고 다채롭게 묘사할지 결정합니다.<br/>
-                  낮추면 딱딱해지고 높이면 풍부해지지만, 과하면 묘사가 엇나갈 수 있습니다.<br/>
-                  <span class="text-soft">위에서 톤을 고르면 이 값이 권장값으로 맞춰집니다.</span>
-                </p>
+                <div class="tag-list final-tags" id="res_final_prompt"></div>
+                <div class="legend">
+                  <span class="tag tag-cat-0">일반태그</span>
+                  <span class="tag tag-cat-1">작가태그</span>
+                  <span class="tag tag-cat-3">작품태그</span>
+                  <span class="tag tag-cat-4">캐릭터</span>
+                  <span class="tag fixed-badge">고정태그</span>
+                  <span class="tag passthrough-badge">패스스루</span>
+                  <span class="tag tag-cat-5">메타태그</span>
+                </div>
               </div>
-            </div>
-          </details>
 
-          <button type="button" class="btn-generate" id="generate_btn">
-            <span>태그 생성하기</span>
-            <div class="spinner" id="spinner" hidden></div>
-          </button>
-
-          <div class="error-msg" id="error_msg" hidden></div>
-
-          <hr class="divider divider-section" />
-
-          <!-- 벡터DB 단일태그 직접조회 -->
-          <section class="direct-section">
-            <div class="section-head">
-              <h2 class="section-title">벡터DB 단일태그 직접조회</h2>
-              <p class="help">LLM 전처리를 거치지 않고 입력한 단일 단어 그대로 벡터 DB를 검색하여 유사한 태그를 찾습니다.</p>
-            </div>
-            <input type="text" id="direct_query" placeholder="조회할 단어를 입력하세요 (예: 1girl)" />
-
-            <div class="field">
-              <label for="direct_threshold">유사도 임계값 - 권장: 0.60</label>
-              <div class="slider-group">
-                <input type="range" id="direct_threshold" min="0.3" max="1.0" step="0.01" value="0.60" />
-                <span class="val-display" id="direct_threshold_val">0.60</span>
+              <!-- 인물 그리드 (분할 모드 전용) -->
+              <div class="result-box" id="char_grid_box" hidden>
+                <h3>인물 구성</h3>
+                <div id="res_char_grid" class="char-grid"></div>
               </div>
-            </div>
 
-            <div class="field">
-              <span class="cb-label">카테고리 (중복 선택 가능 · 미선택 = 전체)</span>
-              <div id="direct_categories" class="chip-group">
-                <button type="button" class="cat-toggle" data-cat="0">일반</button>
-                <button type="button" class="cat-toggle" data-cat="1">작가</button>
-                <button type="button" class="cat-toggle" data-cat="3">작품</button>
-                <button type="button" class="cat-toggle" data-cat="4">캐릭터</button>
-                <button type="button" class="cat-toggle" data-cat="5">메타</button>
+              <!-- 자연어 프롬프트 박스 (보조용) -->
+              <div class="result-box" id="nl_prompt_box">
+                <h3>자연어 프롬프트 (보조용)</h3>
+                <button type="button" class="copy-btn" data-copy="res_nl_prompt">복사하기</button>
+                <div class="final-prompt" id="res_nl_prompt"></div>
+                <div id="unmatched_note" hidden></div>
+                <button type="button" class="btn-generate btn-secondary btn-compact" id="copy_all_btn">
+                  모두 복사하기 (단보루 태그 + 자연어)
+                </button>
               </div>
-            </div>
 
-            <div class="field">
-              <span class="cb-label">태그 클릭 동작</span>
-              <div id="direct_click_mode" class="toggle-row">
-                <button type="button" class="mode-btn active" data-clickmode="copy">복사</button>
-                <button type="button" class="mode-btn" data-clickmode="danbooru">Danbooru 열기</button>
+              <!-- 키워드 박스 -->
+              <div class="result-box" id="keywords_box">
+                <h3>추출된 핵심 키워드</h3>
+                <div class="keyword-group">
+                  <div class="keyword-label">한국어</div>
+                  <div class="tag-list" id="res_keywords_ko"></div>
+                </div>
+                <hr class="divider" />
+                <div class="keyword-group">
+                  <div class="keyword-label">영어 (번역)</div>
+                  <div class="tag-list" id="res_keywords_en"></div>
+                </div>
               </div>
             </div>
 
-            <button type="button" class="btn-generate btn-secondary" id="direct_search_btn">
-              <span>조회하기</span>
-              <div class="spinner" id="direct_spinner" hidden></div>
-            </button>
-
-            <div class="error-msg" id="direct_error_msg" hidden></div>
-
-            <div class="tag-list" id="res_direct_db" hidden></div>
-          </section>
-        </div>
-
-        <!-- 오른쪽 패널: 결과부 -->
-        <div id="result_panel">
-          <div id="empty_state" class="empty-state">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="1.5"
-                d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
-              />
-            </svg>
-            <p>
-              한국어 묘사를 입력하고 생성 버튼을 누르면<br />여기에 결과가
-              표시됩니다.
-            </p>
-            <p id="queue_msg" class="queue-msg" hidden></p>
-          </div>
-
-          <div class="results-container" id="results_container" hidden>
-            <!-- Danbooru태그 박스 (핵심 결과, 최상단) -->
-            <div class="result-box" id="final_prompt_box">
-              <h3>Danbooru태그</h3>
-              <button type="button" class="copy-btn" data-copy="res_final_prompt">복사하기</button>
-              <div class="ac-wrap">
-                <textarea
-                  id="final_prompt_edit"
-                  class="final-edit"
-                  rows="3"
-                  placeholder="Danbooru 태그 (쉼표로 구분). 직접 수정하면 아래 뱃지에 반영됩니다. (고정태그 제외)"
-                  autocomplete="off"
-                ></textarea>
-                <div id="ac_dropdown" class="ac-dropdown"></div>
-              </div>
-              <div class="tag-list final-tags" id="res_final_prompt"></div>
-            </div>
-
-            <!-- 인물 그리드 (분할 모드 전용) -->
-            <div class="result-box" id="char_grid_box" hidden>
-              <h3>인물 구성</h3>
-              <div id="res_char_grid" class="char-grid"></div>
-            </div>
-
-            <!-- 자연어 프롬프트 박스 (보조용) -->
-            <div class="result-box" id="nl_prompt_box">
-              <h3>자연어 프롬프트 (보조용)</h3>
-              <button type="button" class="copy-btn" data-copy="res_nl_prompt">복사하기</button>
-              <div class="final-prompt" id="res_nl_prompt"></div>
-              <div id="unmatched_note" hidden></div>
-              <button type="button" class="btn-generate btn-secondary btn-compact" id="copy_all_btn">
-                모두 복사하기 (단보루 태그 + 자연어)
+            <!-- 방금 끝난 생성 1건의 리포트 열기 (생성이 끝나야 보인다. 새로고침·재생성 시 사라짐) -->
+            <div class="report-bar" id="report_bar" hidden>
+              <button type="button" class="btn-generate btn-secondary btn-compact" id="report_open_btn">
+                생성 리포트 보기
               </button>
+              <p class="help">입력이 어떤 조각으로 나뉘고 어떤 후보에서 태그가 골라졌는지 보여줍니다. 새로고침하거나 다시 생성하면 사라집니다.</p>
             </div>
+          </section>
 
-            <!-- 키워드 박스 -->
-            <div class="result-box" id="keywords_box">
-              <h3>추출된 핵심 키워드</h3>
-              <div class="keyword-group">
-                <div class="keyword-label">한국어</div>
-                <div class="tag-list" id="res_keywords_ko"></div>
-              </div>
-              <hr class="divider" />
-              <div class="keyword-group">
-                <div class="keyword-label">영어 (번역)</div>
-                <div class="tag-list" id="res_keywords_en"></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 방금 끝난 생성 1건의 리포트 열기 (생성이 끝나야 보인다. 새로고침·재생성 시 사라짐) -->
-          <div class="report-bar" id="report_bar" hidden>
-            <button type="button" class="btn-generate btn-secondary btn-compact" id="report_open_btn">
-              생성 리포트 보기
-            </button>
-            <p class="help">입력이 어떤 조각으로 나뉘고 어떤 후보에서 태그가 골라졌는지 보여줍니다. 새로고침하거나 다시 생성하면 사라집니다.</p>
-          </div>
+          <!-- 데이터 출처·라이선스 표시 (태그 데이터는 CC BY-SA 4.0: 출처·변경 표시와 동일 조건 공유가 필요) -->
+          <footer class="site-footer">
+            <p>
+              태그 데이터:
+              <a href="https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr" target="_blank" rel="noopener">mengod-hf/danbooru-tags-kr</a>
+              — 한국어 번역·분류·설명은
+              <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ko" target="_blank" rel="noopener">CC BY-SA 4.0</a>,
+              일부 상위 자료는 각자의 조건을 따릅니다(<a href="https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr/blob/main/LICENSE" target="_blank" rel="noopener">LICENSE</a>).
+            </p>
+            <p>
+              이 서비스는 원본에서 이미지 50장 이상인 태그만 추리고 별칭 표기를 정리해 씁니다. 수정한 태그 데이터(<a href="/danbooru-tags.csv">danbooru-tags.csv</a>)도 같은 CC BY-SA 4.0 조건으로 공유합니다.
+            </p>
+            <p>
+              임베딩 모델:
+              <a href="https://huggingface.co/google/embeddinggemma-2" target="_blank" rel="noopener">google/embeddinggemma-2</a> (Apache 2.0)
+            </p>
+          </footer>
         </div>
-      </div>
-
-      <!-- 데이터 출처·라이선스 표시 (태그 데이터는 CC BY-SA 4.0: 출처·변경 표시와 동일 조건 공유가 필요) -->
-      <footer class="site-footer">
-        <p>
-          태그 데이터:
-          <a href="https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr" target="_blank" rel="noopener">mengod-hf/danbooru-tags-kr</a>
-          — 한국어 번역·분류·설명은
-          <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ko" target="_blank" rel="noopener">CC BY-SA 4.0</a>,
-          일부 상위 자료는 각자의 조건을 따릅니다(<a href="https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr/blob/main/LICENSE" target="_blank" rel="noopener">LICENSE</a>).
-        </p>
-        <p>
-          이 서비스는 원본에서 이미지 50장 이상인 태그만 추리고 별칭 표기를 정리해 씁니다. 수정한 태그 데이터(<a href="/danbooru-tags.csv">danbooru-tags.csv</a>)도 같은 CC BY-SA 4.0 조건으로 공유합니다.
-        </p>
-        <p>
-          임베딩 모델:
-          <a href="https://huggingface.co/google/embeddinggemma-2" target="_blank" rel="noopener">google/embeddinggemma-2</a> (Apache 2.0)
-        </p>
-      </footer>
+      </main>
     </div>
 
     <!-- 생성 리포트 모달 (web/js/report.js 가 내용을 채운다) -->

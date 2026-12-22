@@ -517,40 +517,49 @@ input.switch:disabled::after {
   border-radius: var(--input-radius);
 }
 
-/* ── 접이식 설정 ── */
-.advanced-settings {
-  padding: var(--panel-padding);
-  background: var(--color-bg-sunken);
-  border: var(--border-width-thin) solid var(--color-border);
-  border-radius: var(--card-radius);
+/* ── 접이식 설정: 제목 줄에 지금 값이 보인다 ── */
+.fold {
+  border-top: var(--border-width-thin) solid var(--color-border);
 }
-.advanced-settings summary {
+.fold > summary {
   display: flex;
   align-items: center;
   gap: var(--gap-md);
-  font: var(--control-md-font);
+  min-height: var(--space-10);
+  font: var(--font-subtitle);
   color: var(--color-fg);
   list-style: none;
   cursor: pointer;
   user-select: none;
 }
-.advanced-settings summary::-webkit-details-marker {
+.fold > summary::-webkit-details-marker {
   display: none;
 }
-.advanced-settings summary::before {
-  content: "▶";
+.fold > summary::before {
+  content: "";
+  flex: 0 0 auto;
+  width: var(--space-1_5);
+  height: var(--space-1_5);
+  border-right: var(--border-width-thick) solid var(--color-fg-muted);
+  border-bottom: var(--border-width-thick) solid var(--color-fg-muted);
+  transform: rotate(-45deg);
+  transition: transform var(--transition-fast);
+}
+.fold[open] > summary::before {
+  transform: rotate(45deg);
+}
+.fold-sum {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
   font: var(--font-caption);
   color: var(--color-fg-muted);
-  transition: transform var(--transition-slow);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.advanced-settings[open] summary::before {
-  transform: rotate(90deg);
-}
-.advanced-settings .settings-content {
+.fold-body {
   display: flex;
   flex-direction: column;
   gap: var(--gap-xl);
-  margin-top: var(--gap-xl);
-  padding-top: var(--gap-xl);
-  border-top: var(--border-width-thin) solid var(--color-border);
+  padding: var(--gap-xs) 0 var(--inset-lg);
 }

@@ -9,7 +9,8 @@
   align-items: center;
   justify-content: center;
   gap: var(--gap-md);
-  min-height: 320px;
+  flex: 1 0 auto; /* 결과 전에는 결과 열을 채운다 */
+  min-height: 160px;
   padding: var(--inset-xl);
   text-align: center;
   color: var(--color-fg-muted);
@@ -25,6 +26,11 @@
 }
 .empty-state p {
   font: var(--prose-font);
+}
+/* 생성 중(.stage 의 aria-busy)과 아닐 때의 안내 문구 */
+.stage:not([aria-busy="true"]) .busy-only,
+.stage[aria-busy="true"] .idle-only {
+  display: none;
 }
 .empty-state .queue-msg {
   font: var(--font-heading);
@@ -104,12 +110,6 @@
   border-radius: var(--tag-radius);
   cursor: default;
 }
-/* 헤더 범례: 배지 크기 */
-.legend .tag {
-  padding: var(--badge-padding-y) var(--badge-padding-x);
-  font: var(--badge-font);
-  border-radius: var(--badge-radius);
-}
 
 /* 직접조회 후보: 점선 + 투명 배경 (종류 색이 있으면 아래 규칙이 글자·테두리 색을 덮는다) */
 .tag.candidate {
@@ -132,6 +132,23 @@
   color: var(--tag-color);
   background: color-mix(in srgb, var(--tag-color) var(--tag-tint-bg), transparent);
   border-color: color-mix(in srgb, var(--tag-color) var(--tag-tint-border), transparent);
+}
+
+/* 태그 색 범례: 바로 위의 결과 태그와 헷갈리지 않게 칩 대신 점과 글자로 (종류 색 --tag-color 만 물려받는다) */
+.legend .tag {
+  gap: var(--gap-xs);
+  padding: 0;
+  font: var(--font-caption);
+  color: var(--color-fg-muted);
+  background: none;
+  border: 0;
+}
+.legend .tag::before {
+  content: "";
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--slider-thumb-radius);
+  background: var(--tag-color);
 }
 
 /* 클릭 = 삭제 */

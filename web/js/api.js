@@ -8,10 +8,12 @@ async function errorFrom(response) {
 }
 
 // fetch·read 는 연결이 끊기면 브라우저마다 다른 영어 TypeError 를 낸다. 화면에 띄울 문구로 바꾼다.
+// 사용자가 중단한 것(AbortError)은 오류가 아니므로 그대로 넘긴다.
 async function network(promise, message) {
   try {
     return await promise;
   } catch (e) {
+    if (e.name === "AbortError") throw e;
     throw new Error(message);
   }
 }
@@ -19,11 +21,13 @@ async function network(promise, message) {
 // NDJSON 스트림을 읽어 줄마다 onEvent(chunk) 를 부른다.
 // onEvent 가 false 를 돌려주면 스트림을 끊고 멈춘다(중복요청 거절 등).
 // 마지막 줄바꿈 뒤에 남은 조각은 버린다(서버는 줄마다 \n 으로 끝낸다).
-export async function streamNdjson(url, payload, onEvent) {
+// signal 로 중단하면 연결이 끊기고, 서버는 그 요청의 LLM 호출을 취소하고 대기열에서 뺀다(api.py stream 의 finally).
+export async function streamNdjson(url, payload, onEvent, signal) {
   const response = await network(fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+    signal,
   }), "API 서버에 연결할 수 없습니다.");
   if (!response.ok) throw await errorFrom(response);
 

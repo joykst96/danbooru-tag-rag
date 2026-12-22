@@ -15,9 +15,10 @@ import {
   copyToClipboard, copyAll,
 } from "./results.js";
 import { toggleCat, setDirectClickMode, searchDirectDB, renderDirectDBResults } from "./direct-search.js";
-import { generateTags, closeDuplicateModal } from "./generate.js";
+import { generateTags, cancelGenerate, closeDuplicateModal } from "./generate.js";
 import { expandScene, undoExpand, onPromptInput } from "./expand.js";
 import { initReport, refreshReport } from "./report.js";
+import { initSidePanel } from "./side-panel.js";
 
 const on = (el, type, fn) => el.addEventListener(type, fn);
 const each = (selector, fn) => document.querySelectorAll(selector).forEach(fn);
@@ -53,6 +54,7 @@ bindSliderValue("direct_threshold", "direct_threshold_val", 2);
 
 // ── 생성 ──
 on($("generate_btn"), "click", generateTags);
+on($("cancel_btn"), "click", cancelGenerate);
 on(document.querySelector("#dup_modal .dup-modal-btn"), "click", closeDuplicateModal);
 
 // ── 직접조회 ──
@@ -87,3 +89,4 @@ syncNlOnly();   // 브라우저가 새로고침 때 스위치 값을 되살린 �
 setRandomPlaceholder();
 addArtistRow();
 renderQualityBadges();
+initSidePanel();   // 맨 뒤: 위에서 맞춘 값을 읽어 제목 줄에 적는다

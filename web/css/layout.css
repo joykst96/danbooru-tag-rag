@@ -16,85 +16,247 @@ p {
   margin: 0;
 }
 
-.wrap {
-  max-width: var(--layout-max-width);
-  margin: 0 auto;
-  padding: var(--layout-page-padding-y) var(--layout-page-padding-x);
-}
-
-/* ── 헤더 ── */
-.header {
+/* ── 틀: 화면 한 장에 상단 줄 + 작업 영역 ── */
+.app {
   display: flex;
   flex-direction: column;
-  gap: var(--gap-xs);
-  margin-bottom: var(--gap-2xl);
+  height: 100dvh;
+  min-height: 35rem; /* 창이 아주 낮아도 입력칸과 실행 줄이 겹치지 않게 */
 }
-.header h1 {
-  font: var(--font-title);
+.app-bar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--gap-xs) var(--gap-lg);
+  padding: var(--inset-md) var(--layout-page-padding-x);
+  background: var(--color-bg-surface);
+  border-bottom: var(--border-width-thin) solid var(--color-border);
 }
-.header .subtitle {
+.app-bar h1 {
+  font: var(--font-heading);
+}
+.app-bar .subtitle {
   font: var(--font-subtitle);
   color: var(--color-fg-muted);
 }
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap-md);
-  margin-top: var(--gap-xl);
-  cursor: default;
+.work {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--layout-sidebar-width) minmax(0, 1fr);
 }
 
-/* ── 하단 데이터 출처·라이선스 표시 ── */
-.site-footer {
+/* ── 왼쪽: 탭 + 스크롤되는 설정 + 고정된 실행 줄 ── */
+.side {
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--gap-xs);
-  margin-top: var(--gap-2xl);
-  padding-top: var(--gap-lg);
-  border-top: var(--border-width-thin) solid var(--color-border);
-  font: var(--font-caption);
+  background: var(--color-bg-surface);
+  border-right: var(--border-width-thin) solid var(--color-border);
+}
+.side-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  padding: 0 var(--inset-lg);
+  border-bottom: var(--border-width-thin) solid var(--color-border);
+}
+.side-tab {
+  min-height: var(--space-10);
+  padding: 0 var(--inset-md);
+  font: var(--control-md-font);
   color: var(--color-fg-muted);
+  background: transparent;
+  border: 0;
+  border-bottom: var(--border-width-thick) solid transparent;
+  cursor: pointer;
 }
-
-/* ── 2단 그리드 ── */
-.main-grid {
-  display: grid;
-  grid-template-columns: var(--layout-sidebar-width) 1fr;
-  gap: var(--layout-gap);
-  align-items: start;
+.side-tab:hover {
+  color: var(--color-fg);
 }
-@media (max-width: 900px) {
-  .main-grid {
-    grid-template-columns: 1fr;
-  }
+.side-tab[aria-selected="true"] {
+  color: var(--color-accent);
+  border-bottom-color: var(--color-accent);
 }
-/* PC: 결과 패널이 스크롤을 따라오게 */
-@media (min-width: 901px) {
-  #result_panel {
-    position: sticky;
-    top: var(--layout-sticky-top);
-    max-height: calc(100vh - var(--layout-sticky-top) * 2);
-    overflow-y: auto;
-    scrollbar-width: none;
-  }
-  #result_panel::-webkit-scrollbar {
-    display: none;
-  }
+.side-pane {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
-
-/* ── 패널 ── */
-.panel {
-  background: var(--panel-bg);
-  border: var(--border-width-thin) solid var(--panel-border);
-  border-radius: var(--panel-radius);
-  padding: var(--panel-padding);
+.side-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-lg);
+  padding: var(--inset-lg);
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
-.input-panel,
+.compose,
 .direct-section {
   display: flex;
   flex-direction: column;
   gap: var(--gap-xl);
 }
+.params {
+  flex: 0 0 auto;
+}
+.go {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+  padding: var(--inset-md) var(--inset-lg);
+  background: var(--color-bg-surface);
+  border-top: var(--border-width-thin) solid var(--color-border);
+}
+.go-row {
+  display: flex;
+  gap: var(--gap-md);
+}
+#generate_btn {
+  flex: 1 1 0;
+  min-width: 0;
+}
+#cancel_btn {
+  flex: 0 0 auto;
+  width: auto;
+}
+#generate_btn kbd {
+  padding: 0 var(--space-1);
+  font: var(--font-caption);
+  border: var(--border-width-thin) solid currentColor;
+  border-radius: var(--radius-sm);
+}
+#generate_btn:disabled kbd {
+  display: none;
+}
+
+/* ── 오른쪽: 결과 + 데이터 출처 (글이라 길이가 제각각이므로 이 열 안에서 스크롤) ── */
+.stage-col {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.stage {
+  flex: 1 0 auto;
+  padding: var(--inset-md) var(--inset-lg) var(--inset-lg);
+}
+/* 넓은 화면에서 글줄이 끝없이 길어지지 않게 */
+.stage > * {
+  width: 100%;
+  max-width: var(--layout-max-width);
+  margin-inline: auto;
+}
+.stage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-sm) var(--gap-xl);
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-xs) var(--gap-lg);
+  cursor: default;
+}
+
+/* ── 데이터 출처·라이선스 표시: 결과 열 맨 아래 ── */
+.site-footer {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-xs);
+  max-width: var(--layout-max-width);
+  margin: 0 auto;
+  padding: 0 var(--layout-page-padding-x) var(--inset-lg);
+  font: var(--font-caption);
+  color: var(--color-fg-muted);
+}
+
+/* ── 넓은 화면: 왼쪽 열에 남는 높이는 묘사 입력칸이 가져간다 ── */
+@media (min-width: 901px) {
+  .compose {
+    flex: 1 0 auto;
+  }
+  #basic_input {
+    flex: 1 0 auto;
+  }
+  #prompt {
+    flex: 1 0 auto;
+    resize: none;
+  }
+}
+
+/* ── 좁은 화면: 묘사 → 결과 → 설정 순서, 실행 줄은 화면 아래에 붙는다 ── */
+@media (max-width: 900px) {
+  .app {
+    display: block;
+    height: auto;
+    min-height: 0;
+  }
+  .work {
+    display: flex;
+    flex-direction: column;
+  }
+  /* 왼쪽 묶음을 풀어 탭·묘사·설정·실행 줄을 결과와 한 줄로 세운다 */
+  .side,
+  .side-pane,
+  .side-scroll,
+  .stage-col {
+    display: contents;
+  }
+  .side-tabs {
+    order: 0;
+    background: var(--color-bg-surface);
+  }
+  .compose,
+  .direct-section {
+    order: 1;
+    padding: var(--inset-lg) var(--layout-page-padding-x);
+    background: var(--color-bg-surface);
+  }
+  .stage {
+    order: 2;
+    padding: var(--inset-lg) var(--layout-page-padding-x);
+  }
+  /* 보여줄 결과가 없으면 묘사 바로 밑에 설정이 오게 비운다. 표기 설정은 조회 결과에도 쓰이므로 조회 탭에서는 남긴다 */
+  .stage:not([aria-busy="true"]) .empty-state,
+  .work:has(#tab_generate:not([hidden])) .stage:has(> .empty-state:not([hidden])) .stage-bar {
+    display: none;
+  }
+  .work:has(#tab_generate:not([hidden])) .stage:not([aria-busy="true"]):has(> .empty-state:not([hidden])) {
+    display: none;
+  }
+  /* 생성을 누르면 결과 자리를 화면 맨 위로 올린다(side-panel.js). 결과가 오기 전에도 그만큼 스크롤할 높이가 있어야 한다 */
+  .stage[aria-busy="true"] {
+    min-height: 100dvh;
+  }
+  .params {
+    order: 3;
+    padding: 0 var(--layout-page-padding-x) var(--inset-lg);
+  }
+  .go {
+    order: 4;
+    position: sticky;
+    bottom: 0;
+    z-index: var(--layer-sticky);
+    padding: var(--inset-sm) var(--layout-page-padding-x);
+  }
+  #generate_btn kbd {
+    display: none;
+  }
+  .site-footer {
+    order: 5;
+    padding-top: var(--inset-lg);
+  }
+}
+
 .section-head {
   display: flex;
   flex-direction: column;
