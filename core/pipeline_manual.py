@@ -5,6 +5,9 @@
   1. stream_candidates : 분해 → 조각별 후보 검색까지만 하고 후보를 돌려준다. 선택·자연어 호출은 없다.
   2. stream_picked     : 사용자가 고른 것을 받아 최종 태그를 조립하고 자연어를 만든다.
 
+자동 결과의 "직접 고치기"도 2번을 쓴다. 기본 모드가 태그와 함께 고를 자료(pick_data, AI 가 고른 상태 포함)를 보내 두므로
+1번 없이 바로 고칠 수 있다.
+
 요청을 나눈 이유: 생성 줄은 동시 1건이라, 고르는 동안 요청을 열어 두면 다른 사용자가 모두 멈춘다.
 두 요청 사이의 상태는 브라우저만 갖고 있다. 서버는 후보를 보관하지 않는다(생성 리포트와 같은 원칙).
 
@@ -24,7 +27,7 @@ from . import llm
 from . import search as search_mod
 from .config import MAIN_VARIANT
 from .pipeline_structured import (
-    _NO_PEOPLE_RE, all_candidates, clean_units, count_tags, decompose, strip_weight_syntax, to_units,
+    _NO_PEOPLE_RE, all_candidates, clean_units, count_tags, decompose, pick_data, strip_weight_syntax, to_units,
 )
 
 logger = logging.getLogger(__name__)
@@ -33,11 +36,8 @@ logger = logging.getLogger(__name__)
 async def stream_candidates(prompt: str, variant: str = MAIN_VARIANT, search_categories: set[int] | None = None):
     """
     1단계: 분해 → 후보 검색. 이벤트는 decompose(진행 표시만), candidates 두 개.
-    candidates 의 data["pick"]:
-      people         {"girls","boys","others"} 분해가 센 인원
-      no_humans      입력에 사람이 없다는 말이 있는가(화면의 "사람 없음" 초기값)
-      dropped_people 인원수로 이미 세어 조각에서 뺀 표현(안내용)
-      units          [{"kind","ko","en","cands":[{"tag","category","definition","same_name"}]}]
+    candidates 의 data["pick"] 은 pipeline_structured.pick_data 의 결과다(고른 것 없음).
+    no_humans 는 입력에 사람이 없다는 말이 있을 때만 켜 둔다.
     """
     unit_cats = set(search_categories) if search_categories else set(search_mod.GENERAL_CATS)
     text = strip_weight_syntax(prompt)
@@ -49,28 +49,16 @@ async def stream_candidates(prompt: str, variant: str = MAIN_VARIANT, search_cat
     all_units = chars + units
     cats = [set(search_mod.CHARACTER_CATS)] * len(chars) + [unit_cats] * len(units)
     all_cands = all_candidates(all_units, cats, variant)
-    people = {k: int(dec.get(k, 0) or 0) for k in ("girls", "boys", "others")}
-    dropped = [u["ko"] + "/" + u["en"] for u in dropped_people]
-    out_units = []
-    for i, (u, cs, c) in enumerate(zip(all_units, all_cands, cats)):
-        same = {h["tag"] for h in search_mod.lexical_lookup(u["en"], variant, c)}
-        out_units.append({
-            "kind": "character" if i < len(chars) else "unit", "ko": u["ko"], "en": u["en"],
-            "cands": [{"tag": h["tag"], "category": h["category"], "definition": h["definition"] or "",
-                       "same_name": h["tag"] in same} for h in cs],
-        })
-    logger.info(f"manual 후보: 조각 {len(out_units)}개")
+    count = count_tags(dec)
+    pick = pick_data(dec, all_units, len(chars), all_cands, cats, [u["ko"] + "/" + u["en"] for u in dropped_people],
+                     not count and not chars and bool(_NO_PEOPLE_RE.search(text)), variant)
+    logger.info(f"manual 후보: 조각 {len(all_units)}개")
     yield {"stage": "candidates", "status": "후보 준비 완료", "data": {
-        "pick": {
-            "people": people,
-            "no_humans": not any(people.values()) and not chars and bool(_NO_PEOPLE_RE.search(text)),
-            "dropped_people": dropped,
-            "units": out_units,
-        },
+        "pick": pick,
         # 로그용. 무엇을 골랐는지는 2단계 기록에 후보 이름과 함께 남는다.
-        "trace": {"people": count_tags(dec), "dropped_people": dropped,
+        "trace": {"people": count, "dropped_people": pick["dropped_people"],
                   "units": [{**{k: u[k] for k in ("kind", "ko", "en")}, "cands": [c["tag"] for c in u["cands"]]}
-                            for u in out_units]},
+                            for u in pick["units"]]},
     }}
 
 

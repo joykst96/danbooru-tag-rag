@@ -5,7 +5,7 @@ import { collectCharacters, getSearchPoolCategories, isNlOnly, isManualPick, gen
 import { displayResults } from "./results.js";
 import { acEnsureLoaded } from "./tag-data.js";
 import { setReport, clearReport } from "./report.js";
-import { startPick, setPick, setPickOpen, pickedPayload, hasChoices } from "./manual.js";
+import { startPick, setPick, setPickOpen, confirmPick, pickedPayload, hasUnsaved } from "./manual.js";
 
 export function showDuplicateModal(msg) {
   const m = $("dup_modal");
@@ -42,6 +42,7 @@ function resetButton() {
   $("spinner").hidden = true;
   btn.querySelector("span").textContent = generateLabel();
   $("cancel_btn").hidden = true;
+  $("pick_go_btn").disabled = $("pick_cancel_btn").disabled = false;
   $("result_panel").removeAttribute("aria-busy");
 }
 
@@ -102,16 +103,19 @@ export async function generateTags() {
     showError(req.error);
     return;
   }
-  // 고르던 것이 있으면 새 생성으로 지우기 전에 묻는다(자연어까지 만든 뒤에는 묻지 않는다).
-  if (state.pick && !state.result && hasChoices()
+  // 결과에 반영하지 않은 선택이 있으면 새 생성으로 지우기 전에 묻는다.
+  if (hasUnsaved()
       && !confirm("고르던 태그가 있습니다. 지우고 새로 시작할까요?")) return;
   await run(req, false);
 }
 
-// 매뉴얼 모드 2단계: 고른 태그를 확정하고 자연어를 만든다. "다시 고르기" 뒤에도 이것만 다시 부른다.
+// 고른 태그를 확정하고 자연어를 만든다. 매뉴얼 모드 2단계, "다시 고르기", 자동 결과의 "직접 고치기"가 모두 이것이다.
 export async function generatePicked() {
   if (controller || !state.pick) return;   // 다른 생성이 진행 중
   $("error_msg").hidden = true;
+  // 결과 칸에서 고친 것(가중치·삭제·추가)은 조각에 돌려 넣을 수 없어 새 결과로 바뀐다
+  if (state.result && state.result.final_prompt !== state.result.received
+      && !confirm("결과 칸에서 고친 태그(가중치·삭제·추가)는 사라집니다. 계속할까요?")) return;
   await run({
     url: "/api/generate",
     payload: {
@@ -142,6 +146,7 @@ async function run(req, picked) {
     ? "조각마다 태그 후보를 찾고 있습니다."
     : "결과를 만들고 있습니다. 태그가 먼저 나오고 자연어가 이어집니다.";
   btn.disabled = true;
+  $("pick_go_btn").disabled = $("pick_cancel_btn").disabled = true;
   $("expand_btn").disabled = true;   // 생성 중에는 장면 채우기를 막는다(같은 IP 동시 요청은 서버가 거절한다)
   $("spinner").hidden = false;
   btnText.textContent = "생성 준비 중...";
@@ -190,7 +195,13 @@ async function run(req, picked) {
         announce("태그 후보가 나왔습니다. 조각마다 맞는 태그를 고르세요.");
       } else if (chunk.data && Object.keys(chunk.data).length > 0) {
         // 분할모드: 인물별 character 이벤트는 배열로 누적(그리드 + 미스 표시)
-        const { character, ...data } = chunk.data;
+        // edit: 자동 결과의 "직접 고치기"에 쓸 후보. 태그와 함께 온다.
+        const { character, edit, candidates_id, ...data } = chunk.data;
+        if (edit) {
+          startPick(edit, { id: candidates_id, prompt: req.payload.prompt, categories: req.payload.search_categories, auto: true });
+        }
+        if (picked && data.final_prompt !== undefined) confirmPick();
+        if (data.final_prompt !== undefined) data.received = data.final_prompt;   // 결과 칸에서 고쳤는지 가리는 용도
         const result = { ...state.result, ...data, nlTone: req.payload.nl_tone };
         if (character) result.characters = [...(result.characters || []), character];
         state.result = result;
@@ -216,14 +227,14 @@ async function run(req, picked) {
     const got = state.result || {};
     const candidatesIn = !picked && !!state.pick;   // 1단계가 끝났으면 되돌릴 것이 없다
     const nothingYet = got.final_prompt === undefined && got.english_prompt === undefined && !candidatesIn;
-    if (!accepted || (cancelled && nothingYet && (previous.result || previous.pick))) {
+    if (!accepted || (nothingYet && (picked || (cancelled && (previous.result || previous.pick))))) {
       state.result = previous.result;
       if (!picked) setPick(previous.pick);
       displayResults();
       if (previous.report) setReport(previous.report);
     }
-    // 2단계가 태그도 못 내고 끝났으면 고르던 화면으로 돌아간다. 고른 것은 그대로 있다.
-    if (picked && !state.result) setPickOpen(true);
+    // 태그도 못 내고 끝났으면 고르던 화면으로 돌아간다. 고른 것은 그대로 있다.
+    if (picked && nothingYet) setPickOpen(true);
     resetButton();
   }
 }

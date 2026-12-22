@@ -1,6 +1,9 @@
 // 매뉴얼 모드("태그 직접 고르기"): 결과 패널에서 두 단계로 진행한다.
 //   1단계  조각마다 후보를 펼쳐 놓고 사용자가 고른다. 후보는 /api/generate {candidates_only} 로 받는다.
 //   2단계  고른 것을 {picked} 로 보내 태그를 확정하고 자연어를 만든다. 이때 1단계는 접히고, 다시 펼쳐 고칠 수 있다.
+// 자동 결과의 "직접 고치기"도 같은 화면이다. 자동 생성이 태그와 함께 보내 둔 후보(data.edit)를 AI 가 고른 상태로 열고,
+// 확정은 2단계와 같은 요청을 쓴다. 후보를 다시 찾지 않는다.
+//
 // 고르는 동안 서버에 열어 둔 요청은 없다(생성 줄이 동시 1건이라 열어 두면 다른 사용자가 멈춘다).
 // 고른 내용은 state.pick(메모리)에만 있다. 새로고침하거나 새 후보를 찾으면 사라진다.
 //
@@ -18,18 +21,22 @@ const SEARCH_THRESHOLD = 0.3;   // 직접 검색은 비슷한 순서로 10개까
 const tagLabel = (t) => (t.length > 3 ? t.replace(/_/g, " ") : t);
 
 // ── 상태 ──
-export function startPick(pick, { id, prompt, categories }) {
+// auto: 자동 결과를 고칠 자료인가. 그러면 닫아 둔 채로 시작하고, 결과의 "직접 고치기"를 눌러야 열린다.
+export function startPick(pick, { id, prompt, categories, auto = false }) {
   state.pick = {
-    id, prompt, categories,
+    id, prompt, categories, auto,
+    done: false,     // 고른 것으로 결과를 만들었는가
+    dirty: false,    // 결과에 반영하지 않은 고침이 있는가
+    backup: null,    // 다시 열기 직전의 상태. "취소"가 되돌린다
     people: { ...pick.people },
     counted: { ...pick.people },   // 분해가 센 인원. 사용자가 고쳤는지 가릴 때 쓴다
     noHumans: pick.no_humans,
     countedNoHumans: pick.no_humans,
     droppedPeople: pick.dropped_people || [],
     units: pick.units.map((u) => ({
-      ...u, tags: [], phraseOn: false, phrase: u.en, removed: false, tool: null, query: "", note: "",
+      ...u, tags: u.tags || [], phraseOn: !!u.phrase, phrase: u.phrase || u.en, removed: false, tool: null, query: "", note: "",
     })),
-    open: true,
+    open: !auto,
     onlyLeft: null,   // "안 고른 것만" 을 켠 순간에 안 고른 상태였던 조각 번호. 고르자마자 사라지지 않게 그 순간의 것을 들고 있는다
   };
   renderPick();
@@ -46,10 +53,32 @@ export function setPickOpen(open) {
   renderPick();
 }
 
+// 결과를 두고 다시 연다. 취소하면 여기로 돌아온다.
+function reopen() {
+  state.pick.backup = structuredClone({ ...state.pick, backup: null });
+  setPickOpen(true);
+  announce("태그 고르기를 열었습니다.");
+  $("pick_title").focus({ preventScroll: true });
+  $("pick_panel").scrollIntoView({ block: "start" });
+}
+
+function cancelReopen() {
+  setPick(state.pick.backup);
+  announce("고친 것을 취소했습니다.");
+  $(state.pick.done ? "pick_reopen_btn" : "pick_edit_btn").focus();
+}
+
+// 고른 것으로 태그가 확정됐다(2단계의 태그가 도착).
+export function confirmPick() {
+  Object.assign(state.pick, { done: true, dirty: false, backup: null });
+  renderPick();
+}
+
 const phraseOf = (u) => (u.phraseOn ? u.phrase.replace(/[,\s]+/g, " ").trim() : "");
 const isLeft = (u) => !u.removed && !u.tags.length && !phraseOf(u);
-export const hasChoices = () =>
-  !!state.pick && state.pick.units.some((u) => u.removed || u.tags.length || u.phraseOn);
+// 새로 생성하면 사라질 선택이 있는가
+export const hasUnsaved = () =>
+  !!state.pick && state.pick.dirty && state.pick.units.some((u) => u.removed || u.tags.length || u.phraseOn);
 
 function peopleTags(p) {
   const out = [];
@@ -111,7 +140,7 @@ function statusHtml(u) {
 function toolHtml(u, i) {
   const phrase = u.phraseOn
     ? `<div class="pk-tool"><label for="pk_phrase_${i}">태그 대신 넣을 영어 구</label>
-        <input type="text" id="pk_phrase_${i}" data-field="phrase" maxlength="200" value="${esc(u.phrase)}" /></div>`
+        <input type="text" id="pk_phrase_${i}" data-field="phrase" maxlength="500" value="${esc(u.phrase)}" /></div>`
     : "";
   const search = u.tool === "search"
     ? `<div class="pk-tool"><label for="pk_query_${i}">다른 말로 태그 찾기 (한국어·영어)</label>
@@ -183,14 +212,21 @@ function applyFilter() {
 
 export function renderPick() {
   const p = state.pick;
-  $("pick_panel").hidden = !p;
+  $("pick_edit_btn").hidden = !p || !p.auto || p.done || p.open;
+  $("pick_panel").hidden = !p || !(p.open || p.done);
   if (!p) {
     $("pick_units").innerHTML = "";
     return;
   }
-  $("empty_state").hidden = true;
+  if (p.open) $("empty_state").hidden = true;
   $("pick_body").hidden = !p.open;
-  $("pick_done").hidden = p.open;
+  $("pick_done").hidden = p.open || !p.done;
+  $("pick_title").textContent = p.auto ? "태그 직접 고치기" : "1단계 · 태그 고르기";
+  $("pick_intro").textContent = p.auto
+    ? "AI가 고른 태그가 선택돼 있습니다. 설명을 보고 바꾸세요."
+    : "설명을 보고 맞는 태그를 고르세요.";
+  $("pick_done_label").textContent = p.auto ? "직접 고친 결과" : "직접 고른 결과";
+  $("pick_cancel_btn").hidden = !p.backup;
   $("pick_units").innerHTML = p.units.length
     ? p.units.map((u, i) => `<section class="pk-unit${u.removed ? " is-removed" : ""}" data-i="${i}">${unitHtml(u, i)}</section>`).join("")
     : '<p class="help">나눌 조각이 없습니다. 인원만 정하고 넘어갈 수 있습니다.</p>';
@@ -242,6 +278,7 @@ function onUnitClick(e) {
   } else if (act === "remove") {
     u.removed = !u.removed;   // 골라 둔 것은 지우지 않는다. 다시 누르면 그대로 돌아온다
   }
+  if (act !== "search") state.pick.dirty = true;
   renderUnit(i);
   renderSummary();
   if (act === "search" && u.tool) $("pk_query_" + i).focus();
@@ -254,6 +291,7 @@ function onUnitInput(e) {
   const u = state.pick.units[+box.dataset.i];
   u[field] = e.target.value;
   if (field === "phrase") {
+    state.pick.dirty = true;
     box.querySelector(".pk-status").innerHTML = statusHtml(u);
     renderSummary();
   }
@@ -268,6 +306,7 @@ function onPeopleClick(e) {
     p.people[key] = Math.min(MAX_PEOPLE, Math.max(0, p.people[key] + +btn.dataset.step));
     p.noHumans = false;
   }
+  p.dirty = true;
   renderPeople();
   renderSummary();
   const again = $("pick_people").querySelector(`[data-people="${key}"]${btn.dataset.step ? `[data-step="${btn.dataset.step}"]` : ""}`);
@@ -289,10 +328,7 @@ export function initManual(onGenerate) {
     applyFilter();
   });
   $("pick_go_btn").addEventListener("click", onGenerate);
-  $("pick_reopen_btn").addEventListener("click", () => {
-    setPickOpen(true);
-    announce("태그 고르기로 돌아왔습니다.");
-    $("pick_title").focus({ preventScroll: true });
-    $("pick_panel").scrollIntoView({ block: "start" });
-  });
+  $("pick_reopen_btn").addEventListener("click", reopen);
+  $("pick_edit_btn").addEventListener("click", reopen);
+  $("pick_cancel_btn").addEventListener("click", cancelReopen);
 }

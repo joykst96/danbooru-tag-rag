@@ -9,6 +9,9 @@
   flex-direction: column;
   gap: var(--gap-lg);
 }
+.pk-panel {
+  scroll-margin-top: var(--gap-lg);   /* 열 때 맨 위로 옮기는데 제목이 가장자리에 붙지 않게 */
+}
 .pk-head,
 .pk-people,
 .pk-unit-head,
@@ -152,6 +155,14 @@
   border: var(--border-width-thin) solid var(--panel-border);
   border-radius: var(--panel-radius);
   box-shadow: var(--pick-go-shadow);
+}
+.pk-go-row {
+  display: flex;
+  gap: var(--gap-md);
+}
+.pk-go-row .btn-secondary {
+  flex: 0 0 auto;
+  width: auto;
 }
 .pk-go .rp-chips {
   max-height: calc(var(--control-height) * 2);

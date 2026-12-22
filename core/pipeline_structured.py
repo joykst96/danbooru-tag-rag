@@ -605,6 +605,33 @@ def drop_phrases(tokens: list[str], variant: str) -> tuple[list[str], list[str]]
     return kept, dropped
 
 
+def pick_data(dec: dict, units: list[dict], n_chars: int, cands: list[list[dict]], cats: list[set[int]],
+              dropped_people: list[str], no_humans: bool, variant: str,
+              picks: list[list[str]] | None = None, final: list[str] | None = None) -> dict:
+    """
+    화면의 "태그 고르기"가 쓰는 자료: 인원과 조각별 후보(뜻 포함). 앞의 n_chars 개 조각이 캐릭터 조각.
+      people         {"girls","boys","others"} 분해가 센 인원(6 이상은 6 = "6+")
+      no_humans      화면의 "사람 없음" 초기값
+      dropped_people 인원수로 이미 세어 조각에서 뺀 표현(안내용)
+      units          [{"kind","ko","en","cands":[{"tag","category","definition","same_name"}]}]
+    picks 를 주면(자동 결과의 "직접 고치기") 조각마다 골라진 상태 "tags", "phrase" 를 더한다. 후처리로 빠진 것까지
+    넣으면 고치지 않고 확정해도 결과가 달라지므로, 최종 태그(final)에 남은 것만 넣는다.
+    """
+    kept = set(final or [])
+    out = []
+    for i, (u, cs, c) in enumerate(zip(units, cands, cats)):
+        same = {h["tag"] for h in search_mod.lexical_lookup(u["en"], variant, c)}
+        row = {"kind": "character" if i < n_chars else "unit", "ko": u["ko"], "en": u["en"],
+               "cands": [{"tag": h["tag"], "category": h["category"], "definition": h["definition"] or "",
+                          "same_name": h["tag"] in same} for h in cs]}
+        if picks is not None:
+            row["tags"] = [p for p in picks[i] if not p.startswith("phrase:") and p in kept]
+            row["phrase"] = next((t for t in (_phrase_text(p) for p in picks[i] if p.startswith("phrase:")) if t in kept), "")
+        out.append(row)
+    return {"people": {k: min(6, int(dec.get(k, 0) or 0)) for k in ("girls", "boys", "others")},
+            "no_humans": no_humans, "dropped_people": dropped_people, "units": out}
+
+
 async def stream_structured_pipeline(
     korean_prompt: str,
     variant: str = MAIN_VARIANT,
@@ -635,8 +662,8 @@ async def stream_structured_pipeline(
 
     # ── 2. 조각별 후보 ──
     all_units = chars + units
-    all_cands = all_candidates(all_units, [set(search_mod.CHARACTER_CATS)] * len(chars) + [unit_cats] * len(units),
-                               variant)
+    cats = [set(search_mod.CHARACTER_CATS)] * len(chars) + [unit_cats] * len(units)
+    all_cands = all_candidates(all_units, cats, variant)
 
     # ── 3. 선택 ──
     picks, notes = await select(korean_prompt, all_units, all_cands, variant)
@@ -671,7 +698,10 @@ async def stream_structured_pipeline(
     if empty_phrases:
         trace["empty_phrases"] = empty_phrases
     yield {"stage": "final", "status": "태그 완성",
-           "data": {"final_tags": final_out, "hallucinated": list(dropped_db), "trace": trace}}
+           "data": {"final_tags": final_out, "hallucinated": list(dropped_db), "trace": trace,
+                    # 자동 결과의 "직접 고치기"용. 여기까지가 고른 상태이고, 고친 뒤는 pipeline_manual.stream_picked 가 받는다
+                    "edit": pick_data(dec, all_units, len(chars), all_cands, cats, trace["dropped_people"],
+                                      count == ["no_humans"], variant, picks, final_out)}}
 
     # ── 5. 자연어 (기존 톤 기능 그대로. 구를 뺐어도 빼기 전 final 을 쓴다) ──
     nl_prompt = ""

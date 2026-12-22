@@ -328,7 +328,7 @@
             <section class="pk-panel" id="pick_panel" aria-labelledby="pick_title" hidden>
               <div class="pk-body" id="pick_body">
                 <div class="pk-head">
-                  <h2 id="pick_title" tabindex="-1">1단계 · 태그 고르기</h2>
+                  <h2 id="pick_title" tabindex="-1"></h2>
                   <span class="rp-sub" id="pick_left"></span>
                   <div class="checkbox-container">
                     <input type="checkbox" class="switch" id="pick_only_left" />
@@ -336,18 +336,21 @@
                   </div>
                 </div>
                 <p class="help">
-                  설명을 보고 맞는 태그를 고르세요. 여러 개를 골라도 됩니다. "이름 같음"은 영어 표기가 같다는 표시일 뿐, 뜻은 다를 수 있습니다.<br />
+                  <span id="pick_intro"></span> 여러 개를 골라도 됩니다. "이름 같음"은 영어 표기가 같다는 표시일 뿐, 뜻은 다를 수 있습니다.<br />
                   안 고른 조각은 태그에 넣지 않고 자연어에만 반영합니다. 자연어에서도 없애려면 "빼기"를 누르세요.
                 </p>
                 <div class="pk-people" id="pick_people" role="group" aria-label="인원"></div>
                 <div class="pk-units" id="pick_units"></div>
                 <div class="pk-go">
                   <div class="rp-chips" id="pick_preview" role="group" aria-label="최종 태그 미리보기"></div>
-                  <button type="button" class="btn-generate" id="pick_go_btn">태그 확정하고 자연어 만들기</button>
+                  <div class="pk-go-row">
+                    <button type="button" class="btn-generate btn-secondary" id="pick_cancel_btn" hidden>취소</button>
+                    <button type="button" class="btn-generate" id="pick_go_btn">태그 확정하고 자연어 만들기</button>
+                  </div>
                 </div>
               </div>
               <div class="pk-done" id="pick_done" hidden>
-                <p>직접 고른 결과 · <span id="pick_done_text"></span></p>
+                <p><span id="pick_done_label"></span> · <span id="pick_done_text"></span></p>
                 <button type="button" class="btn-generate btn-secondary" id="pick_reopen_btn">다시 고르기</button>
               </div>
             </section>
@@ -356,7 +359,11 @@
               <!-- Danbooru태그 박스 (핵심 결과, 최상단) -->
               <div class="result-box" id="final_prompt_box">
                 <h3>Danbooru태그</h3>
-                <button type="button" class="copy-btn" data-copy="res_final_prompt" aria-label="Danbooru 태그 복사하기">복사하기</button>
+                <div class="box-actions">
+                  <button type="button" class="copy-btn" data-copy="res_final_prompt" aria-label="Danbooru 태그 복사하기">복사하기</button>
+                  <!-- 자동 결과를 조각별 후보에서 고친다. 고칠 자료가 있을 때만 보인다(manual.js) -->
+                  <button type="button" class="copy-btn" id="pick_edit_btn" hidden>직접 고치기</button>
+                </div>
                 <div class="ac-wrap">
                   <textarea
                     id="final_prompt_edit"

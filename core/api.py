@@ -257,7 +257,7 @@ class PickedUnitIn(BaseModel):
     en: str = Field(default="", max_length=500)
     cands: list[str] = Field(default_factory=list, max_length=100, description="화면에 있던 후보 태그 이름. 로그·리포트에만 쓴다")
     tags: list[str] = Field(default_factory=list, max_length=100, description="고른 태그. DB 에 없는 것은 버린다")
-    phrase: str | None = Field(default=None, max_length=200, description="태그 대신 넣을 영어 구")
+    phrase: str | None = Field(default=None, max_length=500, description="태그 대신 넣을 영어 구")
     removed: bool = Field(default=False, description="뺀 조각: 태그와 자연어 모두에 넣지 않는다")
 
 
@@ -310,7 +310,8 @@ class GenerateRequest(BaseModel):
         description="매뉴얼 모드 2단계: 사용자가 고른 것. 태그를 확정하고 자연어를 만든다. 있으면 다른 모드 플래그보다 우선한다",
     )
     candidates_id: str | None = Field(
-        default=None, max_length=32, description="2단계가 이어받은 1단계 요청의 id. 로그에만 남는다",
+        default=None, max_length=32,
+        description="2단계가 이어받은 요청의 id(1단계, 또는 \"직접 고치기\"를 누른 자동 생성). 로그에만 남는다",
     )
 
 
@@ -462,6 +463,9 @@ async def generate(req: GenerateRequest, request: Request):
                     out["suspicious_tags"] = d["hallucinated"]
                     _final_tags = d["final_tags"]          # 원본(언더스코어 포함) — genlog가 치환
                     _trace["hallucinated"] = d["hallucinated"]
+                    if mode == "basic" and d.get("edit"):
+                        out["edit"] = d["edit"]            # 자동 결과의 "직접 고치기"용 후보. 내용은 trace 와 겹쳐 로그에는 안 남긴다
+                        out["candidates_id"] = rid
                     _trace.update(d.get("trace") or {})    # 이 이벤트로는 안 보낸다. 파일 로그와 스트림 끝의 리포트에만 실린다
                 elif stage == "nl":
                     out["english_prompt"] = d["nl_prompt"]

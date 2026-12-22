@@ -72,6 +72,19 @@
   cursor: pointer;
   transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
 }
+/* 버튼이 둘 이상인 상자: 묶음을 오른쪽 위에 두고 버튼은 그 안에 늘어놓는다.
+   복사 버튼이 늘 맨 오른쪽이다(다른 상자와 같은 자리). 마크업에서는 앞에 있어 row-reverse 로 둔다. */
+.box-actions {
+  position: absolute;
+  top: var(--inset-md);
+  right: var(--inset-md);
+  display: flex;
+  flex-direction: row-reverse;
+  gap: var(--gap-sm);
+}
+.box-actions .copy-btn {
+  position: static;
+}
 .copy-btn:hover {
   color: var(--color-fg);
   border-color: var(--color-accent);
