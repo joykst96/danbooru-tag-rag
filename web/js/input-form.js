@@ -74,16 +74,26 @@ export function isNlOnly() {
   return state.mode === "basic" && $("nl_only").checked;
 }
 export function generateLabel() {
-  return isNlOnly() ? "자연어 생성하기" : "태그 생성하기";
+  return isNlOnly() ? "자연어 생성하기" : isManualPick() ? "태그 후보 찾기" : "태그 생성하기";
+}
+// ── 태그 직접 고르기 (매뉴얼 모드, 기본 모드 전용) ── 후보까지만 찾고 결과 패널에서 고른다(manual.js).
+export function isManualPick() {
+  return state.mode === "basic" && $("manual_pick").checked;
+}
+// 자연어만과 직접 고르기는 뜻이 반대라 하나를 켜면 다른 하나를 끈다. 둘 다 켜져 있으면(저장된 설정이 깨짐) 자연어만이 남는다.
+export function onManualPickChange() {
+  if ($("manual_pick").checked) $("nl_only").checked = false;
+  syncNlOnly();
 }
 // 스위치·모드가 바뀔 때 화면을 맞춘다: 태그를 만들지 않으므로 태그 쪽 설정(검색 범위, 영어 구)을 숨긴다.
 // 단어형+ 는 확정된 태그가 못 담은 것만 구로 내는 톤이라 태그가 없는 이 모드에서는 고를 수 없게 한다.
 export function syncNlOnly() {
   const on = isNlOnly();
+  if ($("nl_only").checked) $("manual_pick").checked = false;
   const isSplit = state.mode === "split";
   $("nl_only_row").hidden = isSplit;
   $("search_range_section").hidden = isSplit || on;
-  $("include_phrases_row").hidden = on;
+  $("include_phrases_row").hidden = on || isManualPick();   // 직접 고를 때는 구를 넣을지도 조각마다 고른다
   document.querySelector('#nl_tone_group .tone-btn[data-tone="phrase"]').hidden = on;
   if (on && state.nlTone === "phrase") setNlTone("rich");
   const btn = $("generate_btn");

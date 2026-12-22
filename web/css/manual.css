@@ -1,0 +1,174 @@
+/* ==========================================================================
+   매뉴얼 모드 · 결과 패널의 "태그 고르기" (web/js/manual.js)
+   배지(.rp-badge)·칩(.rp-chip)·작은 글(.rp-sub)은 생성 리포트(report.css)의 것을 그대로 쓴다.
+   ========================================================================== */
+.pk-panel,
+.pk-body,
+.pk-units {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-lg);
+}
+.pk-head,
+.pk-people,
+.pk-unit-head,
+.pk-done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-sm) var(--gap-lg);
+}
+.pk-head h2 {
+  font: var(--font-heading);
+  color: var(--color-fg);
+}
+.pk-head .checkbox-container {
+  margin-left: auto;
+}
+.pk-people,
+.pk-unit,
+.pk-done {
+  padding: var(--panel-padding);
+  background: var(--panel-bg);
+  border: var(--border-width-thin) solid var(--panel-border);
+  border-radius: var(--panel-radius);
+}
+
+/* ── 인원 ── */
+.pk-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  font: var(--font-body-sm);
+}
+.pk-count b {
+  min-width: var(--pick-count-width);
+  text-align: center;
+}
+.pk-step {
+  width: var(--icon-button-sm-size);
+  height: var(--icon-button-sm-size);
+  padding: 0;
+  font: var(--icon-button-sm-font);
+  color: var(--color-fg);
+  background: var(--color-bg-sunken);
+  border: var(--border-width-thin) solid var(--control-border);
+  border-radius: var(--icon-button-radius);
+  cursor: pointer;
+}
+.pk-step:hover {
+  border-color: var(--color-accent);
+}
+.pk-step:disabled {
+  color: var(--button-disabled-fg);
+  border-color: var(--color-border);
+  cursor: not-allowed;
+}
+
+/* ── 조각 ── */
+.pk-unit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+}
+.pk-unit-head h4 {
+  margin: 0;
+  font: var(--card-title-font);
+  color: var(--color-fg);
+}
+.pk-status {
+  margin-left: auto;
+}
+.pk-unit.is-removed h4 {
+  color: var(--color-fg-muted);
+  text-decoration: line-through;
+}
+.pk-cands {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--pick-cand-min-width)), 1fr));
+  gap: var(--gap-sm);
+}
+/* 후보: 태그 이름 + 한국어 설명. 설명을 보고 골라야 해서 툴팁에 숨기지 않는다.
+   고른 것만 강조색이다. "이름 같음"은 추천이 아니라서 중립색 배지로만 둔다. */
+.pk-cand {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-xs);
+  padding: var(--inset-sm);
+  text-align: left;
+  color: var(--color-fg);
+  background: var(--color-bg-sunken);
+  border: var(--border-width-thin) solid var(--control-border);
+  border-radius: var(--input-radius);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+.pk-cand:hover {
+  border-color: var(--color-accent);
+}
+.pk-cand[aria-pressed="true"] {
+  background: var(--color-accent-subtle);
+  border-color: var(--color-accent);
+  box-shadow: inset 0 0 0 var(--border-width-thin) var(--color-accent);
+}
+.pk-cand[aria-pressed="true"] b {
+  color: var(--color-accent);
+}
+.pk-cand-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-xs) var(--gap-sm);
+  font: var(--label-strong-font);
+  overflow-wrap: anywhere;
+}
+.pk-cand-desc {
+  font: var(--font-caption);
+}
+.pk-tool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--label-gap);
+}
+.pk-search {
+  display: flex;
+  gap: var(--gap-md);
+}
+.pk-search .btn-generate {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+/* ── 아래에 붙는 실행 줄: 미리보기 + 자연어 만들기 ── */
+.pk-go {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--layer-sticky);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+  padding: var(--inset-md);
+  background: var(--panel-bg);
+  border: var(--border-width-thin) solid var(--panel-border);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--pick-go-shadow);
+}
+.pk-go .rp-chips {
+  max-height: calc(var(--control-height) * 2);
+  overflow-y: auto;
+}
+
+/* ── 끝난 뒤 접힌 줄 ── */
+.pk-done p {
+  flex: 1;
+  font: var(--font-body-sm);
+}
+.pk-done .btn-generate {
+  width: auto;
+}
+/* 좁은 화면은 생성 버튼 줄이 이미 화면 아래에 붙어 있다. 둘이 겹치지 않게 여기 것은 흐름에 둔다. */
+@media (max-width: 900px) {
+  .pk-go {
+    position: static;
+  }
+}

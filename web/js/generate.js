@@ -1,10 +1,11 @@
 // 태그 생성: 입력 수집 → /api/generate(_split) NDJSON 스트림 → 진행 상태·대기열 표시 → 결과 누적·렌더.
 import { state, $, announce } from "./state.js";
 import { streamNdjson } from "./api.js";
-import { collectCharacters, getSearchPoolCategories, isNlOnly, generateLabel } from "./input-form.js";
+import { collectCharacters, getSearchPoolCategories, isNlOnly, isManualPick, generateLabel } from "./input-form.js";
 import { displayResults } from "./results.js";
 import { acEnsureLoaded } from "./tag-data.js";
 import { setReport, clearReport } from "./report.js";
+import { startPick, setPick, setPickOpen, pickedPayload, hasChoices } from "./manual.js";
 
 export function showDuplicateModal(msg) {
   const m = $("dup_modal");
@@ -73,6 +74,8 @@ function buildRequest() {
   if (!payload.prompt) return { error: "이미지 묘사를 입력해주세요." };
   // 자연어만: 서버가 분해·검색·선택을 건너뛰고 자연어 이벤트 하나만 보낸다(태그·키워드 상자는 뜨지 않는다).
   if (isNlOnly()) payload.nl_only = true;
+  // 직접 고르기: 분해와 후보 검색까지만 하고 후보를 받는다. 고른 뒤의 요청은 generatePicked 가 만든다.
+  else if (isManualPick()) payload.candidates_only = true;
   // 장면 채우기를 거친 입력이면 그 요청 id 를 같이 보낸다(서버는 로그에만 남긴다. 직접 쓴 입력과 구분하려는 것).
   if (state.expand) payload.expand_id = state.expand.id;
   return { url: "/api/generate", payload };
@@ -92,9 +95,6 @@ function showQueueStatus(status) {
 }
 
 export async function generateTags() {
-  const btn = $("generate_btn");
-  const btnText = btn.querySelector("span");
-
   // 입력부터 확인한다. 보낼 것이 없으면 이전 결과·리포트를 건드리지 않는다.
   $("error_msg").hidden = true;
   const req = buildRequest();
@@ -102,13 +102,45 @@ export async function generateTags() {
     showError(req.error);
     return;
   }
+  // 고르던 것이 있으면 새 생성으로 지우기 전에 묻는다(자연어까지 만든 뒤에는 묻지 않는다).
+  if (state.pick && !state.result && hasChoices()
+      && !confirm("고르던 태그가 있습니다. 지우고 새로 시작할까요?")) return;
+  await run(req, false);
+}
+
+// 매뉴얼 모드 2단계: 고른 태그를 확정하고 자연어를 만든다. "다시 고르기" 뒤에도 이것만 다시 부른다.
+export async function generatePicked() {
+  if (controller || !state.pick) return;   // 다른 생성이 진행 중
+  $("error_msg").hidden = true;
+  await run({
+    url: "/api/generate",
+    payload: {
+      prompt: state.pick.prompt,   // 지금 입력칸이 아니라 후보를 찾을 때의 글
+      nl_temperature: parseFloat($("nl_temp").value),
+      nl_tone: state.nlTone,
+      search_categories: state.pick.categories,
+      candidates_id: state.pick.id,
+      picked: pickedPayload(),
+    },
+  }, true);
+}
+
+// 요청 하나를 보내고 끝까지 받는다. picked: 매뉴얼 모드 2단계인가(고른 내용을 남기고 접어 둔다).
+async function run(req, picked) {
+  const btn = $("generate_btn");
+  const btnText = btn.querySelector("span");
 
   // 초기화. 서버가 요청을 받지 않거나(중복 거절·연결 실패) 태그가 나오기 전에 중단하면 이전 결과를 되살리려고 들고 있는다.
-  const previous = { result: state.result, report: state.report };
+  const previous = { result: state.result, report: state.report, pick: state.pick };
   let accepted = false;   // 거절이 아닌 첫 줄을 받았는가
   let ended = false;      // 끝까지 왔는가(거절·오류 이벤트, 또는 마지막 단계인 자연어 이벤트)
+  if (picked) setPickOpen(false);
+  else setPick(null);
   $("results_container").hidden = true;
   $("empty_state").hidden = false;
+  $("busy_msg").textContent = req.payload.candidates_only
+    ? "조각마다 태그 후보를 찾고 있습니다."
+    : "결과를 만들고 있습니다. 태그가 먼저 나오고 자연어가 이어집니다.";
   btn.disabled = true;
   $("expand_btn").disabled = true;   // 생성 중에는 장면 채우기를 막는다(같은 IP 동시 요청은 서버가 거절한다)
   $("spinner").hidden = false;
@@ -137,7 +169,8 @@ export async function generateTags() {
       }
       accepted = true;
       // 이 요청의 리포트: 스트림의 마지막 줄(성공이면 따로 한 줄, 실패면 오류 이벤트)에 한 번 실려 온다.
-      if (chunk.report) setReport(chunk.report);
+      // 직접 고르기 1단계의 리포트는 화면에 있는 후보와 같은 내용이라, 오류일 때만 받는다.
+      if (chunk.report && !(req.payload.candidates_only && chunk.status !== "error")) setReport(chunk.report);
       // 파이프라인 실패: 서버가 스트림을 끊지 않고 오류 이벤트를 보낸다(api.py _error_event)
       if (chunk.status === "error") {
         ended = true;
@@ -148,7 +181,14 @@ export async function generateTags() {
         btnText.textContent = chunk.status;
         showQueueStatus(chunk.status);
       }
-      if (chunk.data && Object.keys(chunk.data).length > 0) {
+      if (chunk.data && chunk.data.pick) {
+        // 매뉴얼 모드 1단계의 끝: 여기서 멈추고 사용자가 고른다
+        ended = true;
+        startPick(chunk.data.pick, {
+          id: chunk.data.candidates_id, prompt: req.payload.prompt, categories: req.payload.search_categories,
+        });
+        announce("태그 후보가 나왔습니다. 조각마다 맞는 태그를 고르세요.");
+      } else if (chunk.data && Object.keys(chunk.data).length > 0) {
         // 분할모드: 인물별 character 이벤트는 배열로 누적(그리드 + 미스 표시)
         const { character, ...data } = chunk.data;
         const result = { ...state.result, ...data, nlTone: req.payload.nl_tone };
@@ -174,12 +214,16 @@ export async function generateTags() {
     controller = null;
     // 중단했을 때 태그나 자연어가 이미 나왔으면 그것을 남기고, 아니면 이전 결과로 돌아간다.
     const got = state.result || {};
-    const nothingYet = got.final_prompt === undefined && got.english_prompt === undefined;
-    if (!accepted || (cancelled && nothingYet && previous.result)) {
+    const candidatesIn = !picked && !!state.pick;   // 1단계가 끝났으면 되돌릴 것이 없다
+    const nothingYet = got.final_prompt === undefined && got.english_prompt === undefined && !candidatesIn;
+    if (!accepted || (cancelled && nothingYet && (previous.result || previous.pick))) {
       state.result = previous.result;
+      if (!picked) setPick(previous.pick);
       displayResults();
       if (previous.report) setReport(previous.report);
     }
+    // 2단계가 태그도 못 내고 끝났으면 고르던 화면으로 돌아간다. 고른 것은 그대로 있다.
+    if (picked && !state.result) setPickOpen(true);
     resetButton();
   }
 }

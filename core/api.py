@@ -3,6 +3,7 @@ API 모듈 (배포용)
 
 - 정적 파일 서빙: index.html(루트 UI), danbooru-tags.csv(태그 호버 설명)
 - /api/generate      : 기본 모드. structured 파이프라인(core/pipeline_structured.py)을 NDJSON 스트림으로 응답
+                       매뉴얼 모드(core/pipeline_manual.py)의 두 단계도 이 경로의 candidates_only / picked 로 받는다
 - /api/expand        : 장면 채우기. 입력을 구체적인 한국어 장면 묘사로 다시 써서 돌려준다(태그는 만들지 않는다)
 - /api/generate_split: 고급(분할) 모드. 인물칸 N + 배경칸 1 (core/pipeline_split.py)
 - /api/direct_search : 단일 쿼리 벡터검색 (카테고리 지정 가능)
@@ -30,6 +31,7 @@ from . import search as search_mod
 from .pipeline_structured import stream_structured_pipeline, strip_weight_syntax
 from .pipeline_creative import stream_creative_pipeline, expand
 from .pipeline_nl_only import stream_nl_only_pipeline
+from .pipeline_manual import stream_candidates, stream_picked
 from .pipeline_split import stream_split_pipeline, CharBlock
 from . import genlog
 from .exceptions import LLMError
@@ -249,6 +251,25 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 # 요청 스키마
 # ---------------------------------------------------------------------------
+class PickedUnitIn(BaseModel):
+    kind: str = Field(default="unit", pattern="^(character|unit)$")
+    ko: str = Field(max_length=500)
+    en: str = Field(default="", max_length=500)
+    cands: list[str] = Field(default_factory=list, max_length=100, description="화면에 있던 후보 태그 이름. 로그·리포트에만 쓴다")
+    tags: list[str] = Field(default_factory=list, max_length=100, description="고른 태그. DB 에 없는 것은 버린다")
+    phrase: str | None = Field(default=None, max_length=200, description="태그 대신 넣을 영어 구")
+    removed: bool = Field(default=False, description="뺀 조각: 태그와 자연어 모두에 넣지 않는다")
+
+
+class PickedIn(BaseModel):
+    girls: int = Field(default=0, ge=0, le=6)
+    boys: int = Field(default=0, ge=0, le=6)
+    others: int = Field(default=0, ge=0, le=6)
+    no_humans: bool = False
+    people_edited: bool = Field(default=False, description="분해가 센 인원을 사용자가 고쳤는가")
+    units: list[PickedUnitIn] = Field(default_factory=list, max_length=200)
+
+
 class GenerateRequest(BaseModel):
     prompt: str = Field(description="한국어 프롬프트")
     nl_temperature: float | None = Field(
@@ -279,6 +300,17 @@ class GenerateRequest(BaseModel):
         default=None, max_length=32,
         description="이 입력이 장면 채우기(/api/expand)를 거쳐 온 것이면 그 요청의 id. 로그에만 남는다"
                     "(사용자가 그 뒤에 고쳐 썼을 수 있다). 처리에는 쓰지 않는다",
+    )
+    candidates_only: bool = Field(
+        default=False,
+        description="매뉴얼 모드 1단계: 분해와 후보 검색까지만 하고 조각별 후보를 돌려준다(pipeline_manual)",
+    )
+    picked: PickedIn | None = Field(
+        default=None,
+        description="매뉴얼 모드 2단계: 사용자가 고른 것. 태그를 확정하고 자연어를 만든다. 있으면 다른 모드 플래그보다 우선한다",
+    )
+    candidates_id: str | None = Field(
+        default=None, max_length=32, description="2단계가 이어받은 1단계 요청의 id. 로그에만 남는다",
     )
 
 
@@ -325,7 +357,9 @@ class GenerateSplitRequest(BaseModel):
 async def generate(req: GenerateRequest, request: Request):
     client_ip = _client_ip(request)
     # 창작 모드·자연어만 모드는 같은 엔드포인트의 플래그다. 로그·콘솔에는 모드 "creative" / "nl_only" 로 남겨 기본 모드와 따로 센다.
-    mode = "nl_only" if req.nl_only else "creative" if req.creative else "basic"
+    # 매뉴얼 모드는 요청이 둘이라 "candidates"(1단계)와 "manual"(2단계)로 나뉘어 남는다.
+    mode = ("manual" if req.picked else "candidates" if req.candidates_only
+            else "nl_only" if req.nl_only else "creative" if req.creative else "basic")
 
     async def stream():
         if not req.prompt.strip():
@@ -367,7 +401,8 @@ async def generate(req: GenerateRequest, request: Request):
                 mode=mode,
                 req_id=rid,
                 status=status,
-                request=req.model_dump(),
+                # picked 는 trace.units 에 같은 내용이 남으므로 요청에서는 뺀다
+                request=req.model_dump(exclude={"picked"}),
                 trace=_trace,
                 timing_ms=_timing,
                 error=err,
@@ -384,10 +419,15 @@ async def generate(req: GenerateRequest, request: Request):
 
             # 내 차례 — 단계별 스트리밍 (korean → english → final → nl). 창작 모드는 맨 앞에 expand 가 하나 더 온다.
             # 자연어만 모드는 nl 이벤트 하나만 온다(태그·키워드 이벤트 없음 → _final_tags 는 빈 채로 기록된다).
-            if req.nl_only:
+            _cats = set(req.search_categories) if req.search_categories else None
+            if req.picked:
+                _events = stream_picked(req.prompt, req.picked.model_dump(), nl_tone=req.nl_tone,
+                                        nl_temperature=req.nl_temperature)
+            elif req.candidates_only:
+                _events = stream_candidates(req.prompt, search_categories=_cats)
+            elif req.nl_only:
                 _events = stream_nl_only_pipeline(req.prompt, nl_tone=req.nl_tone, nl_temperature=req.nl_temperature)
             else:
-                _cats = set(req.search_categories) if req.search_categories else None
                 _pipeline = stream_creative_pipeline if req.creative else stream_structured_pipeline
                 _events = _pipeline(
                     req.prompt,
@@ -413,6 +453,10 @@ async def generate(req: GenerateRequest, request: Request):
                 elif stage == "english":
                     out["keywords"] = d["en_units"]
                     _trace["en_units"] = d["en_units"]
+                elif stage == "candidates":
+                    out["pick"] = d["pick"]
+                    out["candidates_id"] = rid
+                    _trace.update(d["trace"])
                 elif stage == "final":
                     out["final_prompt"] = ", ".join(d["final_tags"])
                     out["suspicious_tags"] = d["hallucinated"]

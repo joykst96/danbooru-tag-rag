@@ -193,7 +193,10 @@ def log_generation(
         mode: "basic" | "split" | "creative"(기본 모드 앞에 확장 단계가 붙은 것. trace.expand 에 다시 쓴 문장)
               | "expand"(장면 채우기: 확장만 한 것. 태그·자연어는 비고 trace.expand 에 다시 쓴 문장.
                 이어지는 생성은 mode "basic" 에 request.expand_id = 이 레코드의 id)
-              | "nl_only"(자연어만: 분해·검색·선택 없이 자연어 호출 한 번. 태그는 비고 trace 는 없다).
+              | "nl_only"(자연어만: 분해·검색·선택 없이 자연어 호출 한 번. 태그는 비고 trace 는 없다)
+              | "candidates"(매뉴얼 모드 1단계: 분해·후보 검색만. 태그·자연어는 비고 trace.units 에 후보만 있다)
+              | "manual"(매뉴얼 모드 2단계: trace.units[].picks 가 사용자가 고른 것, removed 는 뺀 조각.
+                request.candidates_id = 1단계 레코드의 id. 자연어만 다시 만들면 같은 candidates_id 로 여러 건 남는다).
         extra: 추가로 남길 메타(선택). v1 과 같은 자리.
         req_id / status / request / trace / timing_ms / error: v2 필드.
 
@@ -242,7 +245,7 @@ def public_report(record: dict) -> dict:
 # docker compose logs -f 로 바로 확인. mode 이모지로 한눈에 구분.
 
 _MODE_EMOJI = {"basic": "🟢 일반 모드", "split": "🔵 고급 모드", "creative": "🟣 창작 모드", "expand": "🟣 장면 채우기",
-               "nl_only": "🟡 자연어만"}
+               "nl_only": "🟡 자연어만", "candidates": "🟤 직접 고르기 1/2 (후보)", "manual": "🟤 직접 고르기 2/2"}
 
 
 def _rid(req_id: str | None) -> str:

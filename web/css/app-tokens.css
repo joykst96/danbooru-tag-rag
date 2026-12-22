@@ -154,6 +154,11 @@
   --report-seg-5: var(--color-label-red);
   --report-seg-tint: var(--alpha-medium);
 
+  /* ---------------- 매뉴얼 모드 (태그 직접 고르기) ---------------- */
+  --pick-cand-min-width: calc(var(--dialog-width) / 2);   /* 후보 한 칸: 설명 한두 줄이 읽히는 폭 */
+  --pick-count-width: var(--space-5);                     /* 인원 숫자 자리: "6+"가 돼도 버튼이 밀리지 않게 */
+  --pick-go-shadow: var(--shadow-sm);
+
   /* ---------------- 레이어 ---------------- */
   --layer-dropdown: var(--z-dropdown);
   --layer-sticky: var(--z-sticky);

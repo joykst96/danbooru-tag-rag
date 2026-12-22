@@ -6,6 +6,7 @@ import { acEnsureLoaded, setOnTagDataBuilt } from "./tag-data.js";
 import { makeAutocomplete } from "./autocomplete.js";
 import {
   setMode, addCharBlock, setNlTone, togglePoolCat, bindSliderValue, setRandomPlaceholder, syncNlOnly,
+  onManualPickChange,
 } from "./input-form.js";
 import {
   setArtistPrefix, setFixedPos, setFixedPriority, onQualityInput, renderQualityBadges, addArtistRow,
@@ -15,9 +16,10 @@ import {
   copyToClipboard, copyAll,
 } from "./results.js";
 import { toggleCat, setDirectClickMode, searchDirectDB, renderDirectDBResults } from "./direct-search.js";
-import { generateTags, cancelGenerate, closeDuplicateModal } from "./generate.js";
+import { generateTags, generatePicked, cancelGenerate, closeDuplicateModal } from "./generate.js";
 import { expandScene, undoExpand, onPromptInput } from "./expand.js";
 import { initReport, refreshReport } from "./report.js";
+import { initManual } from "./manual.js";
 import { initSidePanel } from "./side-panel.js";
 import { initSettings } from "./settings.js";
 
@@ -37,6 +39,7 @@ on($("add_char_btn"), "click", () => addCharBlock());
 each("#nl_tone_group .tone-btn", (b) => on(b, "click", () => setNlTone(b.dataset.tone)));
 each("#search_pool_categories .cat-toggle", (b) => on(b, "click", () => togglePoolCat(b)));
 on($("nl_only"), "change", syncNlOnly);
+on($("manual_pick"), "change", onManualPickChange);
 on($("replace_underscores"), "change", updatePromptDisplay);
 on($("escape_parentheses"), "change", updatePromptDisplay);
 each("#weight_syntax_group .seg-btn", (b) => on(b, "click", () => setWeightSyntax(b)));
@@ -89,6 +92,7 @@ setOnTagDataBuilt(() => {
   refreshReport();   // 열려 있는 리포트의 태그 설명
 });
 initReport();
+initManual(generatePicked);
 
 each(".copy-btn[data-copy]", (b) => on(b, "click", () => copyToClipboard(b.dataset.copy)));
 on($("copy_all_btn"), "click", copyAll);

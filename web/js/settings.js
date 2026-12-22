@@ -8,7 +8,7 @@ import { setWeightSyntax } from "./results.js";
 import { setDirectClickMode } from "./direct-search.js";
 
 const KEY = "danbooru-helper:settings";
-const CHECKS = ["nl_only", "include_phrases", "replace_underscores", "escape_parentheses"];
+const CHECKS = ["manual_pick", "nl_only", "include_phrases", "replace_underscores", "escape_parentheses"];
 const SLIDERS = ["nl_temp", "direct_threshold"];
 
 const activeValues = (selector, attr) =>

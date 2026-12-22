@@ -14,7 +14,8 @@ function selectTab(name) {
 
 function optionsSummary() {
   if (state.mode === "basic" && $("nl_only").checked) return "자연어만";
-  const phrases = $("include_phrases").checked ? "영어 구 포함" : "태그만";
+  const manual = state.mode === "basic" && $("manual_pick").checked;
+  const phrases = manual ? "직접 고르기" : $("include_phrases").checked ? "영어 구 포함" : "태그만";
   if (state.mode === "split") return phrases;
   const cats = [...document.querySelectorAll("#search_pool_categories .cat-toggle.active")].map((b) => b.textContent);
   return (cats.join("·") || "일반") + " · " + phrases;   // 아무것도 안 고르면 서버가 일반으로 찾는다

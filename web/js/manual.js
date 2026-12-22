@@ -1,0 +1,298 @@
+// 매뉴얼 모드("태그 직접 고르기"): 결과 패널에서 두 단계로 진행한다.
+//   1단계  조각마다 후보를 펼쳐 놓고 사용자가 고른다. 후보는 /api/generate {candidates_only} 로 받는다.
+//   2단계  고른 것을 {picked} 로 보내 태그를 확정하고 자연어를 만든다. 이때 1단계는 접히고, 다시 펼쳐 고칠 수 있다.
+// 고르는 동안 서버에 열어 둔 요청은 없다(생성 줄이 동시 1건이라 열어 두면 다른 사용자가 멈춘다).
+// 고른 내용은 state.pick(메모리)에만 있다. 새로고침하거나 새 후보를 찾으면 사라진다.
+//
+// 이름이 같은 태그도 미리 골라 두지 않는다. "이름 같음" 표시만 한다(쓰는 말과 태그의 뜻이 다른 경우가 많다).
+import { state, $, escapeHtml as esc, announce } from "./state.js";
+import { directSearch } from "./api.js";
+
+const CAT_LABEL = { 1: "작가", 3: "작품", 4: "캐릭터", 5: "메타" };   // 일반(0)은 표시하지 않는다
+const PEOPLE = [["girls", "여성", "girl"], ["boys", "남성", "boy"], ["others", "기타", "other"]];
+const MAX_PEOPLE = 6;
+const SEARCH_LIMIT = 10;
+const SEARCH_THRESHOLD = 0.3;   // 직접 검색은 비슷한 순서로 10개까지 보여 주고 사용자가 뜻을 보고 고른다
+
+// 태그 표시: 언더스코어→공백. ^_^ 같은 짧은 이모티콘 태그는 그대로(리포트와 같은 규칙).
+const tagLabel = (t) => (t.length > 3 ? t.replace(/_/g, " ") : t);
+
+// ── 상태 ──
+export function startPick(pick, { id, prompt, categories }) {
+  state.pick = {
+    id, prompt, categories,
+    people: { ...pick.people },
+    counted: { ...pick.people },   // 분해가 센 인원. 사용자가 고쳤는지 가릴 때 쓴다
+    noHumans: pick.no_humans,
+    countedNoHumans: pick.no_humans,
+    droppedPeople: pick.dropped_people || [],
+    units: pick.units.map((u) => ({
+      ...u, tags: [], phraseOn: false, phrase: u.en, removed: false, tool: null, query: "", note: "",
+    })),
+    open: true,
+    onlyLeft: null,   // "안 고른 것만" 을 켠 순간에 안 고른 상태였던 조각 번호. 고르자마자 사라지지 않게 그 순간의 것을 들고 있는다
+  };
+  renderPick();
+}
+
+export function setPick(pick) {
+  state.pick = pick;
+  renderPick();
+}
+
+export function setPickOpen(open) {
+  if (!state.pick) return;
+  state.pick.open = open;
+  renderPick();
+}
+
+const phraseOf = (u) => (u.phraseOn ? u.phrase.replace(/[,\s]+/g, " ").trim() : "");
+const isLeft = (u) => !u.removed && !u.tags.length && !phraseOf(u);
+export const hasChoices = () =>
+  !!state.pick && state.pick.units.some((u) => u.removed || u.tags.length || u.phraseOn);
+
+function peopleTags(p) {
+  const out = [];
+  PEOPLE.forEach(([key, , word]) => {
+    const n = p.people[key];
+    if (n === 1) out.push("1" + word);
+    else if (n > 1) out.push((n >= MAX_PEOPLE ? "6+" : n) + word + "s");
+  });
+  return out.length ? out : p.noHumans ? ["no_humans"] : [];
+}
+
+// 미리보기. 순서는 서버(pipeline_manual.assemble_picked)와 같다: 인원 → 캐릭터 태그 → 나머지. 확정은 서버가 한다.
+function previewTags(p) {
+  const chars = [], body = [];
+  p.units.filter((u) => !u.removed).forEach((u) => {
+    u.tags.forEach((t) => {
+      const c = u.cands.find((x) => x.tag === t);
+      (c && c.category === 4 ? chars : body).push({ text: tagLabel(t) });
+    });
+    if (phraseOf(u)) body.push({ text: phraseOf(u), phrase: true });
+  });
+  const all = [...peopleTags(p).map((t) => ({ text: tagLabel(t) })), ...chars, ...body];
+  return all.filter((x, i) => all.findIndex((y) => y.text === x.text) === i);
+}
+
+// 2단계 요청의 picked
+export function pickedPayload() {
+  const p = state.pick;
+  return {
+    ...p.people,
+    no_humans: p.noHumans,
+    people_edited: p.noHumans !== p.countedNoHumans || PEOPLE.some(([k]) => p.people[k] !== p.counted[k]),
+    units: p.units.map((u) => ({
+      kind: u.kind, ko: u.ko, en: u.en, cands: u.cands.map((c) => c.tag),
+      tags: u.tags, phrase: phraseOf(u) || null, removed: u.removed,
+    })),
+  };
+}
+
+// ── 그리기 ──
+function candHtml(u, c) {
+  const on = !u.removed && u.tags.includes(c.tag);
+  const marks =
+    (c.same_name ? '<span class="rp-badge">이름 같음</span>' : "") +
+    (CAT_LABEL[c.category] ? `<span class="rp-badge">${CAT_LABEL[c.category]}</span>` : "") +
+    (c.found ? '<span class="rp-badge">검색</span>' : "");
+  return `<button type="button" class="pk-cand" data-act="cand" data-tag="${esc(c.tag)}" aria-pressed="${on}">
+    <span class="pk-cand-head"><b>${esc(tagLabel(c.tag))}</b>${marks}</span>
+    <span class="pk-cand-desc">${esc(c.definition || "설명 없음")}</span></button>`;
+}
+
+function statusHtml(u) {
+  if (u.removed) return '<span class="rp-badge">뺌</span>';
+  if (isLeft(u)) return '<span class="rp-badge warn">안 고름</span>';
+  const parts = [u.tags.length && `태그 ${u.tags.length}`, phraseOf(u) && "영어 구"].filter(Boolean);
+  return `<span class="rp-badge ok">${parts.join(" · ")}</span>`;
+}
+
+function toolHtml(u, i) {
+  const phrase = u.phraseOn
+    ? `<div class="pk-tool"><label for="pk_phrase_${i}">태그 대신 넣을 영어 구</label>
+        <input type="text" id="pk_phrase_${i}" data-field="phrase" maxlength="200" value="${esc(u.phrase)}" /></div>`
+    : "";
+  const search = u.tool === "search"
+    ? `<div class="pk-tool"><label for="pk_query_${i}">다른 말로 태그 찾기 (한국어·영어)</label>
+        <div class="pk-search"><input type="text" id="pk_query_${i}" data-field="query" value="${esc(u.query)}" />
+        <button type="button" class="btn-generate btn-secondary" data-act="find">찾기</button></div></div>`
+    : "";
+  return phrase + search + (u.note ? `<p class="help" role="status">${esc(u.note)}</p>` : "");
+}
+
+function unitHtml(u, i) {
+  const act = (name, label, on) =>
+    `<button type="button" class="cat-toggle${on ? " active" : ""}" data-act="${name}" aria-pressed="${on}">${label}</button>`;
+  return `<div class="pk-unit-head"><h4>${esc(u.ko)}</h4><span class="rp-sub">${esc(u.en)}</span>
+      ${u.kind === "character" ? '<span class="rp-badge">캐릭터</span>' : ""}<span class="pk-status">${statusHtml(u)}</span></div>
+    <div class="pk-cands">${u.cands.map((c) => candHtml(u, c)).join("") || '<span class="rp-none">찾은 후보가 없습니다</span>'}</div>
+    <div class="chip-group">${act("phrase", "영어 구로 넣기", u.phraseOn && !u.removed)}${act("search", "직접 검색", u.tool === "search")}${act("remove", "빼기", u.removed)}</div>
+    ${toolHtml(u, i)}`;
+}
+
+const unitEl = (i) => document.querySelector(`#pick_units .pk-unit[data-i="${i}"]`);
+
+// 조각 하나만 다시 그린다. 포커스와 입력 커서는 같은 자리로 되돌린다.
+function renderUnit(i) {
+  const u = state.pick.units[i], el = unitEl(i), a = document.activeElement;
+  let back = null;
+  if (el.contains(a)) {
+    back = a.dataset.tag !== undefined ? `[data-tag="${CSS.escape(a.dataset.tag)}"]`
+      : a.dataset.act ? `[data-act="${a.dataset.act}"]` : a.id ? "#" + a.id : null;
+  }
+  el.classList.toggle("is-removed", u.removed);
+  el.innerHTML = unitHtml(u, i);
+  const target = back && el.querySelector(back);
+  if (target) target.focus({ preventScroll: true });
+}
+
+function renderPeople() {
+  const p = state.pick;
+  const none = PEOPLE.every(([k]) => !p.people[k]);
+  $("pick_people").innerHTML =
+    PEOPLE.map(([key, label]) => {
+      const n = p.people[key];
+      return `<span class="pk-count" role="group" aria-label="${label} 인원"><span>${label}</span>
+        <button type="button" class="pk-step" data-people="${key}" data-step="-1" aria-label="${label} 줄이기" ${n ? "" : "disabled"}>−</button>
+        <b>${n >= MAX_PEOPLE ? "6+" : n}</b>
+        <button type="button" class="pk-step" data-people="${key}" data-step="1" aria-label="${label} 늘리기" ${n < MAX_PEOPLE ? "" : "disabled"}>+</button></span>`;
+    }).join("") +
+    (none ? `<button type="button" class="cat-toggle${p.noHumans ? " active" : ""}" data-people="none" aria-pressed="${p.noHumans}">사람 없음 (no humans)</button>` : "") +
+    (p.droppedPeople.length ? `<span class="rp-sub">인원수로 센 표현: ${p.droppedPeople.map((s) => esc(s.split("/")[0])).join(", ")}</span>` : "");
+}
+
+function renderSummary() {
+  const p = state.pick;
+  const left = p.units.filter(isLeft).length;
+  const tags = previewTags(p);
+  $("pick_left").textContent = left ? `안 고른 조각 ${left}개` : "모두 골랐습니다";
+  $("pick_only_left").checked = !!p.onlyLeft;
+  $("pick_preview").innerHTML = tags.length
+    ? tags.map((t) => `<span class="rp-chip${t.phrase ? " phrase" : ""}">${esc(t.text)}</span>`).join("")
+    : '<span class="rp-none">아직 고른 태그가 없습니다</span>';
+  const removed = p.units.filter((u) => u.removed).length;
+  $("pick_done_text").textContent =
+    [`태그 ${tags.length}개`, left && `안 고른 조각 ${left}개`, removed && `뺀 조각 ${removed}개`].filter(Boolean).join(" · ");
+}
+
+function applyFilter() {
+  const only = state.pick.onlyLeft;
+  state.pick.units.forEach((u, i) => { unitEl(i).hidden = !!only && !only.has(i); });
+}
+
+export function renderPick() {
+  const p = state.pick;
+  $("pick_panel").hidden = !p;
+  if (!p) {
+    $("pick_units").innerHTML = "";
+    return;
+  }
+  $("empty_state").hidden = true;
+  $("pick_body").hidden = !p.open;
+  $("pick_done").hidden = p.open;
+  $("pick_units").innerHTML = p.units.length
+    ? p.units.map((u, i) => `<section class="pk-unit${u.removed ? " is-removed" : ""}" data-i="${i}">${unitHtml(u, i)}</section>`).join("")
+    : '<p class="help">나눌 조각이 없습니다. 인원만 정하고 넘어갈 수 있습니다.</p>';
+  renderPeople();
+  renderSummary();
+  applyFilter();
+}
+
+// ── 조작 ──
+async function find(i) {
+  const pick = state.pick, u = pick.units[i];
+  const query = u.query.trim();
+  if (!query) return;
+  u.note = "찾는 중…";
+  renderUnit(i);
+  try {
+    // 캐릭터 조각은 작품·캐릭터에서, 나머지는 후보를 찾을 때와 같은 검색 범위에서 찾는다
+    const categories = u.kind === "character" ? [3, 4] : pick.categories || [0];
+    const data = await directSearch({ query, threshold: SEARCH_THRESHOLD, categories });
+    const fresh = (data.results || []).slice(0, SEARCH_LIMIT).filter((r) => !u.cands.some((c) => c.tag === r.tag));
+    // 전에 찾은 것 중 고르지 않은 것은 치운다(찾을 때마다 쌓이지 않게)
+    u.cands = u.cands.filter((c) => !c.found || u.tags.includes(c.tag))
+      .concat(fresh.map((r) => ({ tag: r.tag, category: r.category, definition: r.definition, found: true })));
+    u.note = fresh.length ? `"${query}" 검색 결과 ${fresh.length}개를 후보 뒤에 더했습니다.` : `"${query}"로 새로 찾은 태그가 없습니다.`;
+  } catch (e) {
+    u.note = e.message || "검색하지 못했습니다.";
+  }
+  if (state.pick === pick) renderUnit(i);   // 그 사이 새 후보를 찾았으면 화면에 없는 조각이다
+}
+
+function onUnitClick(e) {
+  const btn = e.target.closest("[data-act]");
+  if (!btn) return;
+  const i = +btn.closest(".pk-unit").dataset.i;
+  const u = state.pick.units[i];
+  const act = btn.dataset.act;
+  if (act === "find") { find(i); return; }
+  if (act === "cand") {
+    const t = btn.dataset.tag;
+    // 뺀 조각의 후보를 누르면 도로 넣으면서 그 태그를 고른다
+    if (u.removed) { u.removed = false; if (!u.tags.includes(t)) u.tags.push(t); }
+    else u.tags = u.tags.includes(t) ? u.tags.filter((x) => x !== t) : [...u.tags, t];
+  } else if (act === "phrase") {
+    u.phraseOn = u.removed ? true : !u.phraseOn;
+    u.removed = false;
+  } else if (act === "search") {
+    u.tool = u.tool === "search" ? null : "search";
+    u.note = "";
+  } else if (act === "remove") {
+    u.removed = !u.removed;   // 골라 둔 것은 지우지 않는다. 다시 누르면 그대로 돌아온다
+  }
+  renderUnit(i);
+  renderSummary();
+  if (act === "search" && u.tool) $("pk_query_" + i).focus();
+}
+
+function onUnitInput(e) {
+  const field = e.target.dataset.field;
+  if (!field) return;
+  const box = e.target.closest(".pk-unit");
+  const u = state.pick.units[+box.dataset.i];
+  u[field] = e.target.value;
+  if (field === "phrase") {
+    box.querySelector(".pk-status").innerHTML = statusHtml(u);
+    renderSummary();
+  }
+}
+
+function onPeopleClick(e) {
+  const btn = e.target.closest("[data-people]");
+  if (!btn) return;
+  const p = state.pick, key = btn.dataset.people;
+  if (key === "none") p.noHumans = !p.noHumans;
+  else {
+    p.people[key] = Math.min(MAX_PEOPLE, Math.max(0, p.people[key] + +btn.dataset.step));
+    p.noHumans = false;
+  }
+  renderPeople();
+  renderSummary();
+  const again = $("pick_people").querySelector(`[data-people="${key}"]${btn.dataset.step ? `[data-step="${btn.dataset.step}"]` : ""}`);
+  if (again && !again.disabled) again.focus({ preventScroll: true });
+}
+
+export function initManual(onGenerate) {
+  $("pick_units").addEventListener("click", onUnitClick);
+  $("pick_units").addEventListener("input", onUnitInput);
+  $("pick_units").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.isComposing || e.target.dataset.field !== "query") return;
+    e.preventDefault();
+    find(+e.target.closest(".pk-unit").dataset.i);
+  });
+  $("pick_people").addEventListener("click", onPeopleClick);
+  $("pick_only_left").addEventListener("change", (e) => {
+    const p = state.pick;
+    p.onlyLeft = e.target.checked ? new Set(p.units.flatMap((u, i) => (isLeft(u) ? [i] : []))) : null;
+    applyFilter();
+  });
+  $("pick_go_btn").addEventListener("click", onGenerate);
+  $("pick_reopen_btn").addEventListener("click", () => {
+    setPickOpen(true);
+    announce("태그 고르기로 돌아왔습니다.");
+    $("pick_title").focus({ preventScroll: true });
+    $("pick_panel").scrollIntoView({ block: "start" });
+  });
+}

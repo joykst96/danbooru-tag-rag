@@ -262,6 +262,14 @@ def merge_thin_units(units: list[dict], text: str) -> list[dict]:
     return out
 
 
+def clean_units(dec: dict, text: str) -> tuple[list[dict], list[dict]]:
+    """분해 결과의 조각에 위 후처리를 차례로 적용한다. 반환: (조각, 인원수로 세어 뺀 조각). 기본·매뉴얼 모드가 같이 쓴다."""
+    units, dropped_people = drop_counted_people(to_units(dec.get("units")), dec)
+    if dropped_people:
+        logger.info(f"structured 사람 낱말 조각 제외(인원수로 셈): {[u['ko'] + '/' + u['en'] for u in dropped_people]}")
+    return merge_thin_units(merge_modifier_units(units), text), dropped_people
+
+
 # 인물 없는 장면 → no_humans (2026-11-08 운영 로그 표본 e10: "사람은 아무도 없고"(n=63), "인물이 없음"(n=64)이라고
 # 써도 빠졌다. 분해가 이런 말을 '시각 의미 없는 말'로 버려 조각이 안 남는다. 옛 파이프라인(운영)은 붙였다.)
 # 인원 0 이고 캐릭터가 없을 때만 본다. 둘 중 하나면 붙인다.
@@ -617,10 +625,7 @@ async def stream_structured_pipeline(
     # ── 1. 구조화 분해 ──
     dec = await decompose(korean_prompt)
     chars = to_units(dec.get("characters"))
-    units, dropped_people = drop_counted_people(to_units(dec.get("units")), dec)
-    if dropped_people:
-        logger.info(f"structured 사람 낱말 조각 제외(인원수로 셈): {[u['ko'] + '/' + u['en'] for u in dropped_people]}")
-    units = merge_thin_units(merge_modifier_units(units), korean_prompt)
+    units, dropped_people = clean_units(dec, korean_prompt)
     count = count_tags(dec)
     logger.info(f"structured 분해: 인원={count} 캐릭터={[c['ko'] for c in chars]} 조각={[u['ko'] + '/' + u['en'] for u in units]}")
     yield {"stage": "korean", "status": "한국어 키워드 추출 완료",

@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="/web/css/controls.css" />
     <link rel="stylesheet" href="/web/css/results.css" />
     <link rel="stylesheet" href="/web/css/report.css" />
+    <link rel="stylesheet" href="/web/css/manual.css" />
     <script type="module" src="/web/js/main.js"></script>
   </head>
   <body>
@@ -73,6 +74,12 @@
                     짧게만 적었거나 비워 뒀다면 <strong>장면 채우기</strong>를 눌러 보세요. 적은 내용은 살리고 복장·표정·배경을 채운 문장을 입력칸에 넣습니다.<br />
                     <span class="text-soft">이미 자세히 쓴 묘사는 누르지 않고 바로 생성하는 쪽이 더 정확합니다.</span>
                   </p>
+                  <!-- 매뉴얼 모드(기본 모드 전용): 후보까지만 찾고 결과 패널에서 직접 고른다(manual.js). 자연어만과는 같이 켤 수 없다. -->
+                  <div class="checkbox-container">
+                    <input type="checkbox" class="switch" id="manual_pick" />
+                    <label for="manual_pick">태그 직접 고르기</label>
+                    <span class="help">AI가 고르지 않고, 찾은 후보에서 직접 선택합니다</span>
+                  </div>
                 </div>
 
                 <div id="split_input" class="stack" hidden>
@@ -311,11 +318,39 @@
                 한국어 묘사를 입력하고 생성 버튼을 누르면<br />여기에 결과가
                 표시됩니다.
               </p>
-              <p class="busy-only">
+              <p class="busy-only" id="busy_msg">
                 결과를 만들고 있습니다.<br />태그가 먼저 나오고 자연어가 이어집니다.
               </p>
               <p id="queue_msg" class="queue-msg" hidden></p>
             </div>
+
+            <!-- 매뉴얼 모드 1단계: 조각마다 후보에서 고르기 (web/js/manual.js 가 채운다). 2단계로 넘어가면 접힌다 -->
+            <section class="pk-panel" id="pick_panel" aria-labelledby="pick_title" hidden>
+              <div class="pk-body" id="pick_body">
+                <div class="pk-head">
+                  <h2 id="pick_title" tabindex="-1">1단계 · 태그 고르기</h2>
+                  <span class="rp-sub" id="pick_left"></span>
+                  <div class="checkbox-container">
+                    <input type="checkbox" class="switch" id="pick_only_left" />
+                    <label for="pick_only_left">안 고른 것만 보기</label>
+                  </div>
+                </div>
+                <p class="help">
+                  설명을 보고 맞는 태그를 고르세요. 여러 개를 골라도 됩니다. "이름 같음"은 영어 표기가 같다는 표시일 뿐, 뜻은 다를 수 있습니다.<br />
+                  안 고른 조각은 태그에 넣지 않고 자연어에만 반영합니다. 자연어에서도 없애려면 "빼기"를 누르세요.
+                </p>
+                <div class="pk-people" id="pick_people" role="group" aria-label="인원"></div>
+                <div class="pk-units" id="pick_units"></div>
+                <div class="pk-go">
+                  <div class="rp-chips" id="pick_preview" role="group" aria-label="최종 태그 미리보기"></div>
+                  <button type="button" class="btn-generate" id="pick_go_btn">태그 확정하고 자연어 만들기</button>
+                </div>
+              </div>
+              <div class="pk-done" id="pick_done" hidden>
+                <p>직접 고른 결과 · <span id="pick_done_text"></span></p>
+                <button type="button" class="btn-generate btn-secondary" id="pick_reopen_btn">다시 고르기</button>
+              </div>
+            </section>
 
             <div class="results-container" id="results_container" hidden>
               <!-- Danbooru태그 박스 (핵심 결과, 최상단) -->

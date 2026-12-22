@@ -11,11 +11,12 @@ import { doCopy } from "./clipboard.js";
 import { hideTooltip } from "./tooltip.js";
 
 const STATUS_LABEL = { ok: "완료", error: "오류" };
-const MODE_LABEL = { basic: "기본", split: "고급 (인물 분할)", creative: "창작", nl_only: "자연어만" };
+const MODE_LABEL = { basic: "기본", split: "고급 (인물 분할)", creative: "창작", nl_only: "자연어만", candidates: "직접 고르기 (후보 찾기)", manual: "직접 고르기" };
+const MANUAL = new Set(["candidates", "manual"]);   // 매뉴얼 모드의 두 단계
 const TONE_LABEL = { rich: "묘사적", plain: "담백", phrase: "단어형+" };
 const CAT_LABEL = { 0: "일반", 1: "작가", 3: "작품", 4: "캐릭터", 5: "메타" };
 // 서버 단계 키 → 화면 이름. 분해는 한국어·영어 조각을 한 번에 내므로 english 는 길이 0 이라 표시되지 않는다.
-const STAGE_LABEL = { expand: "장면 구체화", korean: "문장 분해", english: "영어 변환", final: "태그 검색·선택", nl: "자연어 작성", background: "배경" };
+const STAGE_LABEL = { expand: "장면 구체화", decompose: "문장 분해", candidates: "후보 검색", korean: "문장 분해", english: "영어 변환", final: "태그 검색·선택", nl: "자연어 작성", background: "배경" };
 const stageLabel = (k) => STAGE_LABEL[k] || k.replace(/^character(\d+)$/, "인물 $1");
 
 const sec = (ms) => (ms == null ? "–" : ms < 1000 ? ms + "ms" : (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + "초");
@@ -64,7 +65,7 @@ function renderSettings(r) {
       const cats = q.search_categories && q.search_categories.length ? q.search_categories : [0];
       rows.push(["태그 검색 범위", esc(cats.map((c) => CAT_LABEL[c] ?? c).join(", "))]);
     }
-    rows.push(["맞는 태그가 없을 때 영어 구", q.include_phrases === false ? "넣지 않음" : "넣음"]);
+    if (!MANUAL.has(r.mode)) rows.push(["맞는 태그가 없을 때 영어 구", q.include_phrases === false ? "넣지 않음" : "넣음"]);
   }
   return section("설정", `<div class="rp-box">${kv(rows)}</div>`);
 }
@@ -116,7 +117,7 @@ function renderBasic(r) {
       return `<tr><td class="rp-ko">${esc(u.ko)}${u.kind === "character" ? '<div class="rp-sub">캐릭터</div>' : ""}</td>
         <td>${esc(u.en)}</td>
         <td>${chips(cands, (c) => (pset.has(c) ? "pick" : ""))}</td>
-        <td>${picks.length ? chips(picks, pickCls) : '<span class="rp-none">선택 없음</span>'}</td></tr>`;
+        <td>${picks.length ? chips(picks, pickCls) : `<span class="rp-none">${u.removed ? "뺌" : r.mode === "candidates" ? "고르기 전" : "선택 없음"}</span>`}</td></tr>`;
     }).join("");
     const legend = ['<span><i class="rp-chip pick"></i>선택된 태그</span>']
       .concat(anyPhrase ? ['<span><i class="rp-chip phrase"></i>태그 대신 넣은 영어 구</span>'] : [])
