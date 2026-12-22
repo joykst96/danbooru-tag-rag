@@ -11,6 +11,17 @@ label,
   font: var(--label-font);
   color: var(--label-fg);
 }
+/* 라벨 줄(입력 바로 위의 라벨): 글자만 있든 오른쪽에 버튼이 있든(.field-head) 높이가 같다(--field-label-height).
+   스위치 옆 라벨(.checkbox-container label)은 라벨 줄이 아니라서 넣지 않는다. */
+.field > label,
+.field > .field-label,
+.field > .cb-label,
+.cb-field > .cb-label,
+.char-block > .cb-label {
+  display: flex;
+  align-items: center;
+  min-height: var(--field-label-height);
+}
 
 /* ── 입력창 ── */
 textarea,
@@ -36,11 +47,15 @@ textarea {
 textarea::-webkit-scrollbar {
   display: none;
 }
-textarea:focus,
-input[type="text"]:focus,
-input[type="number"]:focus {
-  outline: none;
+/* 포커스: 테두리 색 + 바깥 번짐(--focus-halo). outline 은 none 이 아니라 투명 선으로 둔다.
+   고대비 모드(forced-colors)는 box-shadow 를 지우고 테두리 색을 덮어쓰는데, 투명 outline 은 시스템 색으로 바뀌어 남는다.
+   결과 편집칸(.final-edit)도 textarea 라 이 규칙을 그대로 받는다. */
+textarea:focus-visible,
+input[type="text"]:focus-visible,
+input[type="number"]:focus-visible {
+  outline: var(--focus-ring-width) solid transparent;
   border-color: var(--input-border-focus);
+  box-shadow: var(--focus-halo);
 }
 input:disabled {
   opacity: 0.4;
@@ -69,7 +84,7 @@ input[type="range"] {
   margin: 0;
   padding: 0;
   background: var(--slider-track-bg);
-  border: var(--border-width-thin) solid var(--color-border);
+  border: var(--border-width-thin) solid var(--slider-track-border);
   border-radius: var(--progress-radius);
   cursor: pointer;
 }
@@ -159,13 +174,16 @@ input.switch:disabled {
   display: flex;
   gap: var(--gap-md);
 }
+/* 한 줄 컨트롤(입력창·버튼)은 높이가 하나다(--control-height). 글자가 작은 버튼(--control-md-font)은
+   위아래 여백만으로는 1px 모자라서 min-height 로 맞춘다. */
 .mode-btn {
   flex: 1;
+  min-height: var(--control-height);
   padding: var(--button-padding-y) var(--button-sm-padding-x);
   font: var(--control-md-font);
   color: var(--color-fg-muted);
   background: var(--color-bg);
-  border: var(--button-border-width) solid var(--color-border);
+  border: var(--button-border-width) solid var(--control-border);
   border-radius: var(--button-radius);
   cursor: pointer;
   transition: color var(--transition-base), background var(--transition-base), border-color var(--transition-base);
@@ -342,7 +360,7 @@ input.switch:disabled {
   font: var(--icon-button-sm-font);
   color: var(--color-fg-muted);
   background: transparent;
-  border: var(--border-width-thin) solid var(--color-border);
+  border: var(--border-width-thin) solid var(--icon-button-border);
   border-radius: var(--input-radius);
   cursor: pointer;
 }
@@ -350,19 +368,23 @@ input.switch:disabled {
   color: var(--color-danger);
   border-color: var(--color-danger);
 }
+/* 작가 행 끝의 × 는 입력창과 나란히 놓이므로 입력창 높이에 맞춘다(인물칸 우상단의 × 는 라벨 줄 크기 그대로) */
 .artist-row .artist-remove {
   position: static;
   flex: 0 0 auto;
+  width: var(--control-height);
+  height: var(--control-height);
 }
 
 /* 점선 추가 버튼 (+ 인물 추가 / + 작가 추가) */
 .add-char-btn {
   width: 100%;
+  min-height: var(--control-height);
   padding: var(--button-padding-y);
   font: var(--control-md-font);
   color: var(--color-accent);
   background: transparent;
-  border: var(--border-width-thin) dashed var(--color-border-strong);
+  border: var(--border-width-thin) dashed var(--control-border);
   border-radius: var(--button-radius);
   cursor: pointer;
 }
@@ -381,6 +403,7 @@ input.switch:disabled {
   align-items: center;
   justify-content: center;
   gap: var(--button-gap);
+  min-height: var(--control-height); /* 테두리가 없어 여백만으로는 2px 모자란다 */
   padding: var(--button-padding-y) var(--button-padding-x);
   font: var(--button-font);
   color: var(--button-primary-fg);
@@ -407,6 +430,7 @@ input.switch:disabled {
   background: var(--button-secondary-bg-press);
 }
 .btn-generate.btn-compact {
+  min-height: 0; /* 작은 변형은 한 줄 컨트롤 높이를 따르지 않는다 */
   padding: var(--button-sm-padding-y) var(--button-sm-padding-x);
   font: var(--control-md-font);
 }
@@ -423,6 +447,7 @@ input.switch:disabled {
   align-items: center;
   justify-content: space-between;
   gap: var(--gap-sm) var(--gap-md);
+  min-height: var(--field-label-height);
 }
 .field-actions {
   display: flex;
@@ -437,6 +462,8 @@ input.switch:disabled {
   display: inline-flex;
   align-items: center;
   gap: var(--gap-sm);
+  height: var(--field-label-height); /* 라벨 줄 높이에 맞춘다(위아래 여백 대신 높이로) */
+  padding-block: 0;
   color: var(--color-fg);
 }
 .copy-btn.field-action:disabled,

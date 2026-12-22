@@ -61,7 +61,7 @@
   font: var(--button-sm-font);
   color: var(--color-fg-muted);
   background: var(--color-bg-sunken);
-  border: var(--border-width-thin) solid var(--color-border);
+  border: var(--border-width-thin) solid var(--control-border);
   border-radius: var(--copy-button-radius);
   cursor: pointer;
   transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
@@ -190,12 +190,9 @@
   border-radius: var(--code-block-radius);
   resize: vertical;
   scrollbar-width: auto;
-  transition: border-color var(--transition-base);
+  transition: border-color var(--transition-base), box-shadow var(--transition-base);
 }
-.final-edit:focus {
-  outline: none;
-  border-color: var(--input-border-focus);
-}
+/* 포커스 표시는 controls.css 의 textarea:focus-visible 규칙을 쓴다(선택자가 더 구체적이라 위 테두리 색을 이긴다). */
 .ac-wrap {
   position: relative;
 }
@@ -429,6 +426,7 @@
   color: var(--color-fg-muted);
 }
 .dup-modal-btn {
+  min-height: var(--control-height);
   padding: var(--button-padding-y) var(--inset-xl);
   font: var(--button-font);
   color: var(--button-primary-fg);
