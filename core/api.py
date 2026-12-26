@@ -37,7 +37,7 @@ from . import genlog
 from .exceptions import LLMError
 from .config import (
     PROJECT_ROOT, TAGS_CSV_PATH, DEFAULT_TOP_K, CATEGORY_LABELS,
-    MAIN_VARIANT, GEMMA2_LOCAL_NAME, EXPAND_SEPARATE_QUEUE,
+    MAIN_VARIANT, GEMMA2_LOCAL_NAME, EXPAND_SEPARATE_QUEUE, GEN_CONCURRENCY,
 )
 
 logging.basicConfig(
@@ -49,17 +49,20 @@ logger = logging.getLogger(__name__)
 # 인덱스는 config.MAIN_VARIANT(sim) 하나 (tag-embedding 벤치 실측, config.py 참고).
 
 # ---------------------------------------------------------------------------
-# 생성 요청 직렬화 (동시 1개) + 실시간 대기열
+# 생성 요청 줄 세우기 (동시 GEN_CONCURRENCY 개, 기본 1) + 실시간 대기열
 # ---------------------------------------------------------------------------
-# LLM이 GPU VRAM을 거의 다 쓰고 임베딩은 CPU라, 생성을 동시에 돌리면 경합한다.
-# LLM도 단일모델이라 어차피 순차. 동시 1개로 직렬화하고 대기번호를 실시간으로 보여줘
+# LLM 서버 하나를 모두가 나눠 쓴다. 정한 수까지만 동시에 돌리고, 나머지에게는 대기번호를 실시간으로 보여줘
 # 사용자가 새로고침 대신 기다리게 한다. 단일 프로세스/워커라 프로세스 내 변수로 충분
 # (Redis 불필요). direct_search 는 가벼우므로 큐에 안 태운다.
 #
-# 티켓 방식: 도착 시 번호 발급(next++). serving 이 내 번호와 같아질 때까지 대기.
-# 처리 끝나면 serving 을 다음으로 넘긴다. 순서 보장 + 동시 1개 보장.
+# 티켓 방식: 도착 시 번호를 받아 open 에 넣고, 끝나거나 떠나면 뺀다. open 에서 나보다 앞 번호가 limit 개보다
+# 적으면 내 차례다. 앞 번호 수는 줄기만 하므로 순서와 동시 limit 개가 함께 지켜진다.
 #
-# 줄은 두 개다(2026-11-26): 생성 줄(generate, generate_split)과 장면 채우기 줄(expand). 줄마다 동시 1개.
+# 생성 동시 2건(GEN_CONCURRENCY=2, x300 실측 2026-12-26, 벤치 gen_test/e18_queue): 보통 2건이 40.6 → 32.9초에 끝나지만
+#   한 건은 20 → 33초로 느려져 평균 완료 시간은 같다. 긴 것끼리 겹치면 LLM 컨텍스트 합계 8192 를 넘어 HTTP 500 이 난다
+#   → 2 이상으로 올리려면 LLM 서버의 컨텍스트를 먼저 늘린다(llama.cpp `-c 16384`). 그래서 기본은 1.
+#
+# 줄은 두 개다(2026-11-26): 생성 줄(generate, generate_split)과 장면 채우기 줄(expand). 채우기 줄은 동시 1개.
 # 채우기는 2초짜리라 생성(10~40초) 뒤에 세우면 기다리는 시간이 대부분이다. 나누면 LLM 에 "생성 1 + 채우기 1"이 같이 들어간다.
 #   x300 실측(벤치 gen_test/e18_queue, 채우기가 쉬지 않고 들어오는 최악): 생성 10.7 → 15.2초, 긴 생성(조각 22~30) 약 37 → 56초,
 #   채우기 2.0 → 3.9초(긴 생성의 선택 단계와 겹치면 드물게 20초). 오류 0. 겹친 채우기 1건당 생성 +1.3초쯤.
@@ -69,13 +72,19 @@ logger = logging.getLogger(__name__)
 import asyncio as _asyncio
 import time as _time
 
-_gen_lock = _asyncio.Lock()           # next/serving 갱신 보호 (두 줄이 같이 쓴다)
-_gen_state = {"next": 0, "serving": 1}  # 발급 카운터 / 현재 처리할 번호
-_left_tickets: set[int] = set()        # 차례가 오기 전에 떠난(연결 끊김) 번호 — serving 이 건너뛴다
+_gen_lock = _asyncio.Lock()           # 번호 발급·IP 등록 보호 (두 줄이 같이 쓴다)
 _active_ips: set[str] = set()          # 큐 대기 또는 처리 중인 클라이언트 IP
-# 줄 = (상태, 떠난 번호). 아래 함수들은 줄을 인자로 받고, 안 주면 생성 줄이다(생성 쪽 호출부는 그대로).
-_GEN_QUEUE = (_gen_state, _left_tickets)
-_EXPAND_QUEUE: tuple[dict, set[int]] = ({"next": 0, "serving": 1}, set())
+
+
+class _Queue:
+    """줄 하나. open = 기다리거나 처리 중인 번호, limit = 동시에 처리할 수."""
+    def __init__(self, limit: int):
+        self.limit, self.last, self.open = limit, 0, set()
+
+
+# 아래 함수들은 줄을 인자로 받고, 안 주면 생성 줄이다.
+_GEN_QUEUE = _Queue(GEN_CONCURRENCY)
+_EXPAND_QUEUE = _Queue(1)
 
 
 def _ms_since(t: float) -> int:
@@ -138,41 +147,26 @@ async def _release_ip(ip: str) -> None:
         _active_ips.discard(ip)
 
 
-async def _take_ticket(q=_GEN_QUEUE) -> int:
-    state, _ = q
+async def _take_ticket(q: _Queue = _GEN_QUEUE) -> int:
     async with _gen_lock:
-        state["next"] += 1
-        return state["next"]
+        q.last += 1
+        q.open.add(q.last)
+        return q.last
 
 
-def _ahead(my: int, q=_GEN_QUEUE) -> int:
+def _ahead(my: int, q: _Queue = _GEN_QUEUE) -> int:
     """티켓 my 앞에 남은 인원(처리 중 포함, 떠난 번호 제외)."""
-    state, left = q
-    serving = state["serving"]
-    return max(0, my - serving - sum(1 for t in left if serving <= t < my))
+    return sum(1 for t in q.open if t < my)
 
 
-def _waiting_count(my: int, q=_GEN_QUEUE) -> int:
-    """티켓 my 기준 대기 인원(자기 포함). my==serving 이면 1(바로 나)."""
+def _waiting_count(my: int, q: _Queue = _GEN_QUEUE) -> int:
+    """티켓 my 기준 대기 인원(자기 포함). 앞에 아무도 없으면 1(바로 나)."""
     return _ahead(my, q) + 1
 
 
-async def _leave_queue(my: int, started: bool, q=_GEN_QUEUE) -> None:
-    """
-    요청이 끝날 때(성공·실패·연결끊김) 부른다.
-    처리 중이었거나 막 차례가 온 요청만 serving 을 넘기고, 차례 전에 떠난 요청은 번호만 표시해 둔다.
-    2026-11-12 이전에는 대기 중에 끊긴 요청도 serving 을 올려서, 뒤 번호가 먼저 끊기면 앞 대기자가
-    처리 중인 요청과 동시에 시작했다(동시 1개 보장 깨짐, 재현 확인).
-    """
-    state, left = q
-    async with _gen_lock:
-        if started or state["serving"] == my:
-            state["serving"] += 1
-            while state["serving"] in left:   # 이미 떠난 번호는 건너뛴다
-                left.discard(state["serving"])
-                state["serving"] += 1
-        else:
-            left.add(my)
+def _leave_queue(my: int, q: _Queue = _GEN_QUEUE) -> None:
+    """요청이 끝날 때(성공·실패·연결끊김, 차례 전이든 후든) 부른다. await 가 없어서 취소되는 중에도 반드시 끝난다."""
+    q.open.discard(my)
 
 
 def _error_event(e: BaseException, record: dict | None = None) -> str:
@@ -204,11 +198,10 @@ def _report_event(record: dict) -> str:
                       ensure_ascii=False) + "\n"
 
 
-async def _wait_for_turn(my: int, q=_GEN_QUEUE):
+async def _wait_for_turn(my: int, q: _Queue = _GEN_QUEUE):
     """티켓 my 차례가 올 때까지 대기번호를 실시간 yield (generate/generate_split 은 생성 줄, expand 는 채우기 줄)."""
     notified = None
-    while q[0]["serving"] < my:
-        ahead = _ahead(my, q)
+    while (ahead := _ahead(my, q)) >= q.limit:
         if ahead != notified:
             notified = ahead
             yield json.dumps(
@@ -409,12 +402,10 @@ async def generate(req: GenerateRequest, request: Request):
                 error=err,
             )
 
-        started = False
         try:
-            # 내 차례(serving == my)가 올 때까지 대기번호 실시간 표시
+            # 내 차례가 올 때까지 대기번호 실시간 표시
             async for w in _wait_for_turn(my):
                 yield w
-            started = True
             _timing["queue"] = _ms_since(t0)
             t_turn = _time.monotonic()
 
@@ -501,7 +492,7 @@ async def generate(req: GenerateRequest, request: Request):
             # 여기까지 기록이 없으면 클라이언트 연결끊김 등으로 중단된 것(GeneratorExit/CancelledError).
             _log("aborted")
             # 성공/실패/연결끊김 무엇이든 큐가 막히지 않게 정리 (대기 중에 떠났으면 번호만 표시)
-            await _leave_queue(my, started)
+            _leave_queue(my)
             await _release_ip(client_ip)
 
     return StreamingResponse(
@@ -565,11 +556,9 @@ async def expand_scene(req: ExpandRequest, request: Request):
                 request=req.model_dump(), trace=_trace, timing_ms=_timing, error=err,
             )
 
-        started = False
         try:
             async for w in _wait_for_turn(my, q):
                 yield w
-            started = True
             _timing["queue"] = _ms_since(t0)
             t_turn = _time.monotonic()
 
@@ -600,7 +589,7 @@ async def expand_scene(req: ExpandRequest, request: Request):
             yield _error_event(e)
         finally:
             _log("aborted")
-            await _leave_queue(my, started, q)
+            _leave_queue(my, q)
             await _release_ip(client_ip)
 
     return StreamingResponse(
@@ -677,11 +666,9 @@ async def generate_split(req: GenerateSplitRequest, request: Request):
                 error=err,
             )
 
-        started = False
         try:
             async for w in _wait_for_turn(my):
                 yield w
-            started = True
             _timing["queue"] = _ms_since(t0)
             t_turn = _time.monotonic()
 
@@ -741,7 +728,7 @@ async def generate_split(req: GenerateSplitRequest, request: Request):
             yield _error_event(e, _record)
         finally:
             _log("aborted")   # 기록이 없으면 연결끊김 등으로 중단된 것
-            await _leave_queue(my, started)
+            _leave_queue(my)
             await _release_ip(client_ip)
 
     return StreamingResponse(

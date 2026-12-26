@@ -146,3 +146,7 @@ LLM_CACHE_PROMPT = os.environ.get("LLM_CACHE_PROMPT", "on").lower() not in ("off
 # 장면 채우기(/api/expand)를 생성과 다른 줄에 세울지. 기본 켬. 끄면(off/0) 생성과 한 줄에 선다(2026-11-26 이전 동작).
 # 근거와 x300 실측은 api.py 의 대기열 주석.
 EXPAND_SEPARATE_QUEUE = os.environ.get("EXPAND_SEPARATE_QUEUE", "on").lower() not in ("off", "false", "0", "no", "")
+
+# 생성을 동시에 몇 건 돌릴지. 기본 1. 2 로 올리려면 LLM 서버의 컨텍스트(-c)를 먼저 16384 로 늘릴 것
+# (8192 를 나눠 쓰면 긴 생성끼리 겹칠 때 HTTP 500). 근거와 x300 실측은 api.py 의 대기열 주석.
+GEN_CONCURRENCY = max(1, int(os.environ.get("GEN_CONCURRENCY") or 1))
