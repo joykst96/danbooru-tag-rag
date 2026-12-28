@@ -13,6 +13,7 @@ dependencies = [
     "pandas>=2.0",
     "sentence-transformers>=6.1",   # embeddinggemma-2 요구 (모델 카드: 6.1 미만은 멀티모달 입력 순서 무시)
     "transformers>=5.22",          # embeddinggemma-2 를 로드·검증한 버전(5.22.1). 모델 config 는 5.18.0.dev0 로 저장됨
+    "torch",                       # Linux 는 CPU 판(아래 tool.uv.sources). 직접 적어야 그 설정이 적용된다
     "torchvision",                 # embeddinggemma-2 프로세서가 비디오 처리기를 함께 불러온다(없으면 로드 실패). torch 와 같은 빌드로 설치
     "pillow>=10",                  # 같은 이유로 이미지 처리기에 필요
     "tqdm>=4.66",
@@ -30,3 +31,13 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["core*"]
+
+# Linux(배포 이미지)는 CPU 전용 torch 를 쓴다. PyPI 의 Linux 휠은 CUDA 패키지 수 GB 를 함께 끌고 온다.
+[tool.uv.sources]
+torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+torchvision = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

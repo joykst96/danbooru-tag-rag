@@ -2,22 +2,18 @@
 # 모델/LanceDB/CSV/.env 는 이미지에 굽지 않고 볼륨 마운트한다.
 FROM python:3.12-slim
 
-# uv 설치 (빠른 의존성 설치)
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+# uv 설치. 판을 고정한다: latest 는 새 판이 나올 때마다 아래 의존성 레이어의 캐시를 깬다
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
 
 WORKDIR /app
 
 # 의존성 메타만 먼저 복사해 레이어 캐시 활용
-COPY pyproject.toml ./
-COPY uv.lock* ./
+COPY pyproject.toml uv.lock ./
 
-# CPU torch·torchvision 인덱스 고정 + 의존성 설치
-# torchvision·Pillow: embeddinggemma-2 프로세서가 이미지·비디오 처리기까지 함께 불러와서, 없으면 모델 로드가 실패한다.
-# (pyproject 에 torch CPU 인덱스를 명시해두는 것이 가장 깔끔하지만,
-#  안전하게 여기서도 CPU 휠을 강제한다)
+# uv.lock 에 적힌 버전 그대로 시스템 파이썬(/usr/local)에 설치한다. --locked: lock 이 pyproject 와 맞지 않으면 빌드가 실패한다.
+# torch·torchvision 은 pyproject 의 tool.uv.sources 에 따라 CPU 휠이다. 버전을 올리는 방법은 MAINTENANCE.md "패키지 버전 갱신".
 ENV UV_LINK_MODE=copy
-RUN uv pip install --system --index-url https://download.pytorch.org/whl/cpu torch torchvision \
- && uv pip install --system -r pyproject.toml
+RUN UV_PROJECT_ENVIRONMENT=/usr/local uv sync --locked --no-dev --no-install-project --inexact
 
 # 애플리케이션 코드
 COPY core/ ./core/

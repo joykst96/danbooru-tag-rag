@@ -258,6 +258,19 @@
 ## 의존성
 
 - Python 3.11 이상, sentence-transformers 6.1 이상, transformers 5.22 이상(embeddinggemma-2)
-- torch와 torchvision은 GPU에 맞는 CUDA 빌드를 따로 설치합니다. Docker 이미지는 CPU 빌드를 씁니다.
+- torch와 torchvision은 GPU에 맞는 CUDA 빌드를 따로 설치합니다. Docker 이미지는 CPU 빌드를 씁니다. Linux에서는 `uv sync`도 CPU 빌드를 설치합니다(pyproject의 `tool.uv.sources`).
 - torchvision과 Pillow는 텍스트만 임베딩해도 필요합니다. embeddinggemma-2의 프로세서가 이미지·비디오 처리기까지 함께 불러오기 때문에, 없으면 모델 로드가 실패합니다.
 - `lancedb` 외에 `pylance`와 `pandas`가 필요합니다(pyproject에 있음).
+
+### 패키지 버전 갱신
+
+Docker 이미지는 `uv.lock`에 적힌 버전을 그대로 설치합니다. 다시 빌드해도 버전이 바뀌지 않으므로, 올릴 때는 lock을 고칩니다.
+
+```bash
+uv lock --upgrade-package transformers   # 하나만. 전부 올리려면 uv lock --upgrade
+uv lock --check                          # pyproject.toml 과 맞는지 확인
+```
+
+- `pyproject.toml`의 의존성을 고쳤으면 `uv lock`을 다시 실행해 함께 커밋합니다. 빠뜨리면 이미지 빌드가 실패합니다(`--locked`).
+- 올린 뒤에는 이미지를 빌드해 모델 로드와 검색 결과를 확인합니다.
+- `Dockerfile`의 uv 판도 고정돼 있습니다. lock 형식이 바뀌는 새 uv로 lock을 만들었으면 함께 올립니다.
