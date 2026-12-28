@@ -11,9 +11,10 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 
 # uv.lock 에 적힌 버전 그대로 시스템 파이썬(/usr/local)에 설치한다. --locked: lock 이 pyproject 와 맞지 않으면 빌드가 실패한다.
+# --no-cache: 받은 휠을 이미지에 남기지 않는다(약 1.9GB).
 # torch·torchvision 은 pyproject 의 tool.uv.sources 에 따라 CPU 휠이다. 버전을 올리는 방법은 MAINTENANCE.md "패키지 버전 갱신".
 ENV UV_LINK_MODE=copy
-RUN UV_PROJECT_ENVIRONMENT=/usr/local uv sync --locked --no-dev --no-install-project --inexact
+RUN UV_PROJECT_ENVIRONMENT=/usr/local uv sync --locked --no-cache --no-dev --no-install-project --inexact
 
 # 애플리케이션 코드
 COPY core/ ./core/
