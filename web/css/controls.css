@@ -607,3 +607,21 @@ input.switch:disabled::after {
 :root[data-theme="light"] .theme-toggle .theme-icon-moon {
   display: block;
 }
+
+/* ── 언어 전환 버튼 ── 테마 버튼과 같은 모양이고 폭만 글자에 맞춘다 */
+.lang-toggle {
+  height: var(--control-height);
+  padding: 0 var(--icon-button-padding-x);
+  font: var(--font-control-sm);
+  white-space: nowrap;
+  color: var(--icon-button-fg);
+  background: var(--icon-button-bg);
+  border: var(--border-width-thin) solid var(--icon-button-border);
+  border-radius: var(--icon-button-radius);
+  cursor: pointer;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+.lang-toggle:hover {
+  color: var(--icon-button-fg-hover);
+  border-color: var(--icon-button-border-hover);
+}

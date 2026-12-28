@@ -46,6 +46,11 @@ p {
 .app-bar h1 {
   font: var(--font-heading);
 }
+.app-bar-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--gap-md);
+}
 .app-bar .subtitle {
   flex: 1 1 0;
   min-width: 0;
@@ -208,7 +213,7 @@ p {
 
 /* ── 좁은 화면: 묘사 → 결과 → 설정 순서, 실행 줄은 화면 아래에 붙는다 ── */
 @media (max-width: 900px) {
-  /* 좁으면 설명이 제목 아래 줄로 내려가고 테마 버튼은 오른쪽 끝에 남는다 */
+  /* 좁으면 설명이 제목 아래 줄로 내려가고 언어·테마 버튼은 오른쪽 끝에 남는다 */
   .app-bar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -217,7 +222,8 @@ p {
   .app-bar .subtitle {
     grid-row: 2;
   }
-  .app-bar .theme-toggle {
+  .app-bar-actions {
+    align-self: center;
     grid-row: 1 / span 2;
     grid-column: 2;
   }

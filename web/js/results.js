@@ -11,6 +11,7 @@ import {
 import { renderDirectDBResults } from "./direct-search.js";
 import { doCopy, flashCopied } from "./clipboard.js";
 import { makeBadge, badgesIn, focusBadge } from "./badge.js";
+import { t } from "./i18n.js";
 
 const EMPTY_HTML = (text) => `<span class="empty-note">${text}</span>`;
 
@@ -79,7 +80,7 @@ export function displayResults() {
       b.className = "tag fixed-badge";
       // 고정 태그는 언더스코어 치환/괄호 이스케이프를 받지 않고 입력 그대로 출력
       b.textContent = txt;
-      b.setAttribute("data-tooltip", "고정 태그 (LLM/DB 미경유, 치환·이스케이프 미적용)");
+      b.setAttribute("data-tooltip", t("result.fixedTip"));
       finalContainer.appendChild(b);
     };
     // 앞 슬롯: 위치=맨앞으로 지정된 고정태그(우선순위순)
@@ -92,7 +93,7 @@ export function displayResults() {
       const b = document.createElement("span");
       b.className = "tag passthrough-badge";
       b.textContent = formatTagText(txt, opts);
-      b.setAttribute("data-tooltip", "패스스루 (신규 캐릭터 — DB 미경유, 사용자 입력 이름)");
+      b.setAttribute("data-tooltip", t("result.passthroughTip"));
       finalContainer.appendChild(b);
     });
 
@@ -107,8 +108,8 @@ export function displayResults() {
         // 표시: 코어 태그에만 치환/이스케이프 적용, 가중치 표기는 그대로 감싼다.
         text: formatTagWeight(label, weight),
         name: label,
-        desc: info ? info.desc || "설명 없음"
-          : ac.ready ? "설명을 찾을 수 없습니다." : "설명을 불러오는 중입니다.",
+        desc: info ? info.desc || t("result.noDesc")
+          : ac.ready ? t("result.descMissing") : t("result.descLoading"),
         // 위치(idx) 기반으로 정확히 그 토큰만 다룬다(중복 태그 안전).
         weight: () => tokenWeight(state.result.final_prompt, idx),
         bump: (delta) => bumpTagWeight(idx, delta),
@@ -128,7 +129,7 @@ export function displayResults() {
     fixedBack.forEach(addFixedBadge);
 
     if (tagsArray.length === 0 && fixedFront.length === 0 && fixedBack.length === 0) {
-      finalContainer.innerHTML = EMPTY_HTML("태그가 없습니다. 위 칸에 직접 입력할 수 있습니다.");
+      finalContainer.innerHTML = EMPTY_HTML(t("result.noTags"));
     }
 
     // textarea(편집칸)를 데이터와 동기화. 단 포커스 중이면 덮어쓰지 않음.
@@ -179,8 +180,7 @@ function renderUnmatchedNote(data) {
   const names = (data.characters || []).filter((ch) => ch.name_unmatched && ch.name).map((ch) => ch.name);
   note.hidden = names.length === 0;
   note.innerHTML = names.length
-    ? '<span class="name-unmatched-note">⚠ DB에 없는 캐릭터(태그 미검색, 자연어에만 이름 사용): ' +
-      names.map(escapeHtml).join(", ") + "</span>"
+    ? '<span class="name-unmatched-note">' + t("result.unmatched", { names: names.map(escapeHtml).join(", ") }) + "</span>"
     : "";
 }
 
@@ -195,7 +195,7 @@ function renderCharGrid(data, opts) {
   gridBox.hidden = false;
   const grid = $("res_char_grid");
   grid.innerHTML = "";
-  const tagHtml = (t) => '<span class="cc-tag">' + escapeHtml(formatTagText(t, opts)) + "</span>";
+  const tagHtml = (tag) => '<span class="cc-tag">' + escapeHtml(formatTagText(tag, opts)) + "</span>";
 
   chars.forEach((ch, i) => {
     const card = document.createElement("div");
@@ -203,15 +203,15 @@ function renderCharGrid(data, opts) {
 
     const head = ch.name
       ? escapeHtml(ch.name)
-      : '<span class="cc-placeholder">인물 ' + (ch.index || i + 1) + "</span>";
+      : '<span class="cc-placeholder">' + t("result.charN", { n: ch.index || i + 1 }) + "</span>";
     const series = ch.series
       ? ' <span class="cc-series">[' + escapeHtml(ch.series) + "]</span>"
       : "";
     const miss = ch.name_unmatched
-      ? ' <span class="cc-miss" title="DB에 없는 캐릭터 — 이름은 자연어에만 사용">DB 미검색</span>'
+      ? ` <span class="cc-miss" title="${t("result.charMissTip")}">${t("result.charMiss")}</span>`
       : "";
     const pt = ch.is_passthrough
-      ? ' <span class="cc-pass" title="패스스루 — DB 미경유 신규 캐릭터, 이름을 태그 맨 앞+자연어에 사용">패스스루</span>'
+      ? ` <span class="cc-pass" title="${t("result.charPassTip")}">${t("result.passthrough")}</span>`
       : "";
 
     const tags = (ch.tags || []).map(tagHtml).join("");
@@ -219,7 +219,7 @@ function renderCharGrid(data, opts) {
     card.innerHTML =
       '<div class="cc-head">' + head + series + miss + pt + "</div>" +
       '<div class="cc-tags">' +
-      (tags || '<span class="cc-empty">태그 없음</span>') +
+      (tags || `<span class="cc-empty">${t("result.charNoTags")}</span>`) +
       "</div>";
     grid.appendChild(card);
   });
@@ -229,7 +229,7 @@ function renderCharGrid(data, opts) {
     const bg = document.createElement("div");
     bg.className = "char-card char-card-bg";
     bg.innerHTML =
-      '<div class="cc-head">\u{1F310} 배경 / 공통</div>' +
+      '<div class="cc-head">\u{1F310} ' + t("result.background") + "</div>" +
       '<div class="cc-tags">' + bgTags.map(tagHtml).join("") + "</div>";
     grid.appendChild(bg);
   }
@@ -263,7 +263,7 @@ function renderNlPhraseBadges() {
   c.innerHTML = "";
   const tokens = splitTokens(state.result.english_prompt);
   if (tokens.length === 0) {
-    c.innerHTML = EMPTY_HTML("구가 없습니다.");
+    c.innerHTML = EMPTY_HTML(t("result.noPhrases"));
     return;
   }
   tokens.forEach((token, idx) => {
@@ -358,7 +358,7 @@ export function copyToClipboard(elementId) {
 
   doCopy(text, () => {
     const btn = $(elementId).closest(".result-box").querySelector(".copy-btn");
-    flashCopied(btn, "복사 완료!", 2000);
+    flashCopied(btn, t("result.copied"), 2000);
   });
 }
 
@@ -368,7 +368,7 @@ export function copyAll() {
   if (!combined) return;
 
   doCopy(combined, () => {
-    flashCopied($("copy_all_btn"), "모두 복사 완료!", 2000);
+    flashCopied($("copy_all_btn"), t("result.copiedAll"), 2000);
   });
 }
 

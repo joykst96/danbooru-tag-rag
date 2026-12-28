@@ -5,12 +5,12 @@ import { collectCharacters, getSearchPoolCategories, isNlOnly, isManualPick, gen
 import { displayResults } from "./results.js";
 import { acEnsureLoaded } from "./tag-data.js";
 import { setReport, clearReport } from "./report.js";
+import { t, serverText } from "./i18n.js";
 import { startPick, setPick, setPickOpen, confirmPick, pickedPayload, hasUnsaved } from "./manual.js";
 
 export function showDuplicateModal(msg) {
   const m = $("dup_modal");
-  const t = $("dup_modal_msg");
-  if (t) t.textContent = msg || "동일 IP로 처리 중인 작업이 있습니다.";
+  $("dup_modal_msg").textContent = msg;
   if (m && m.hidden) {
     m.hidden = false;
     m.querySelector(".dup-modal-btn").focus();
@@ -52,7 +52,7 @@ function buildRequest() {
     const characters = collectCharacters();
     const background = $("bg_desc").value.trim();
     if (characters.length === 0 && !background) {
-      return { error: "인물 또는 배경을 하나 이상 입력해주세요." };
+      return { error: t("generate.needChar") };
     }
     return {
       url: "/api/generate_split",
@@ -72,7 +72,7 @@ function buildRequest() {
     search_categories: getSearchPoolCategories(),
     include_phrases: $("include_phrases").checked,
   };
-  if (!payload.prompt) return { error: "이미지 묘사를 입력해주세요." };
+  if (!payload.prompt) return { error: t("generate.needPrompt") };
   // 자연어만: 서버가 분해·검색·선택을 건너뛰고 자연어 이벤트 하나만 보낸다(태그·키워드 상자는 뜨지 않는다).
   if (isNlOnly()) payload.nl_only = true;
   // 직접 고르기: 분해와 후보 검색까지만 하고 후보를 받는다. 고른 뒤의 요청은 generatePicked 가 만든다.
@@ -83,10 +83,11 @@ function buildRequest() {
 }
 
 // 대기 메시지는 결과 영역(빈 상태)에 크게 표시
-function showQueueStatus(status) {
+function showQueueStatus(chunk) {
   const qm = $("queue_msg");
   if (!qm) return;
-  if (status.indexOf("대기") !== -1) {
+  if (chunk.code === "queue") {
+    const status = serverText(chunk);
     qm.textContent = "⏳ " + status;
     qm.hidden = false;
     announce(status);
@@ -105,7 +106,7 @@ export async function generateTags() {
   }
   // 결과에 반영하지 않은 선택이 있으면 새 생성으로 지우기 전에 묻는다.
   if (hasUnsaved()
-      && !confirm("고르던 태그가 있습니다. 지우고 새로 시작할까요?")) return;
+      && !confirm(t("generate.confirmDiscard"))) return;
   await run(req, false);
 }
 
@@ -115,7 +116,7 @@ export async function generatePicked() {
   $("error_msg").hidden = true;
   // 결과 칸에서 고친 것(가중치·삭제·추가)은 조각에 돌려 넣을 수 없어 새 결과로 바뀐다
   if (state.result && state.result.final_prompt !== state.result.received
-      && !confirm("결과 칸에서 고친 태그(가중치·삭제·추가)는 사라집니다. 계속할까요?")) return;
+      && !confirm(t("generate.confirmEdited"))) return;
   await run({
     url: "/api/generate",
     payload: {
@@ -143,17 +144,17 @@ async function run(req, picked) {
   $("results_container").hidden = true;
   $("empty_state").hidden = false;
   $("busy_msg").textContent = req.payload.candidates_only
-    ? "조각마다 태그 후보를 찾고 있습니다."
-    : "결과를 만들고 있습니다. 태그가 먼저 나오고 자연어가 이어집니다.";
+    ? t("generate.busyCandidates")
+    : t("generate.busy");
   btn.disabled = true;
   $("pick_go_btn").disabled = $("pick_cancel_btn").disabled = true;
   $("expand_btn").disabled = true;   // 생성 중에는 장면 채우기를 막는다(같은 IP 동시 요청은 서버가 거절한다)
   $("spinner").hidden = false;
-  btnText.textContent = "생성 준비 중...";
+  btnText.textContent = t("generate.preparing");
   $("cancel_btn").hidden = false;
   $("result_panel").setAttribute("aria-busy", "true");
   controller = new AbortController();
-  announce("생성을 시작했습니다.");
+  announce(t("generate.sayStarted"));
   let cancelled = false;
 
   state.result = null;
@@ -169,7 +170,7 @@ async function run(req, picked) {
     await streamNdjson(req.url, req.payload, (chunk) => {
       if (chunk.status === "rejected" || chunk.reason === "duplicate_ip") {
         ended = true;
-        showDuplicateModal(chunk.message || "동일 IP로 처리 중인 작업이 있습니다.");
+        showDuplicateModal(serverText(chunk));
         return false;   // 스트림 중단
       }
       accepted = true;
@@ -179,12 +180,12 @@ async function run(req, picked) {
       // 파이프라인 실패: 서버가 스트림을 끊지 않고 오류 이벤트를 보낸다(api.py _error_event)
       if (chunk.status === "error") {
         ended = true;
-        showError(chunk.message || "생성 중 오류가 발생했습니다.");
+        showError(serverText(chunk));
         return false;
       }
       if (chunk.status) {
-        btnText.textContent = chunk.status;
-        showQueueStatus(chunk.status);
+        btnText.textContent = serverText(chunk);
+        showQueueStatus(chunk);
       }
       if (chunk.data && chunk.data.pick) {
         // 매뉴얼 모드 1단계의 끝: 여기서 멈추고 사용자가 고른다
@@ -192,7 +193,7 @@ async function run(req, picked) {
         startPick(chunk.data.pick, {
           id: chunk.data.candidates_id, prompt: req.payload.prompt, categories: req.payload.search_categories,
         });
-        announce("태그 후보가 나왔습니다. 조각마다 맞는 태그를 고르세요.");
+        announce(t("generate.sayCandidates"));
       } else if (chunk.data && Object.keys(chunk.data).length > 0) {
         // 분할모드: 인물별 character 이벤트는 배열로 누적(그리드 + 미스 표시)
         // edit: 자동 결과의 "직접 고치기"에 쓸 후보. 태그와 함께 온다.
@@ -207,19 +208,19 @@ async function run(req, picked) {
         state.result = result;
         displayResults();
         // 어느 모드든 자연어가 마지막 단계다(core/pipeline_*.py). 뒤에 리포트 한 줄이 더 올 수 있다.
-        if (data.final_prompt !== undefined) announce("태그가 나왔습니다. 자연어를 만드는 중입니다.");
+        if (data.final_prompt !== undefined) announce(t("generate.sayTags"));
         if (data.english_prompt !== undefined) {
           ended = true;
-          announce("생성이 끝났습니다.");
+          announce(t("generate.sayDone"));
         }
       }
     }, controller.signal);
     // 오류 없이 스트림만 닫힌 경우(서버 재시작 등). 그때까지 온 결과는 남겨 둔다.
-    if (!ended) showError("생성이 끝나기 전에 연결이 끊겼습니다. 다시 시도해 주세요.");
+    if (!ended) showError(t("generate.disconnected"));
   } catch (err) {
     cancelled = err.name === "AbortError";
-    if (cancelled) announce("생성을 중단했습니다.");
-    else showError(err.message || "API 서버에 연결할 수 없습니다.");
+    if (cancelled) announce(t("generate.sayCancelled"));
+    else showError(err.message || t("network.unreachable"));
   } finally {
     $("queue_msg").hidden = true;   // 대기 중에 끊기면 "대기 중" 문구가 남는다
     controller = null;

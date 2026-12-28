@@ -5,9 +5,7 @@
 import { state, $ } from "./state.js";
 import { streamNdjson } from "./api.js";
 import { showError, showDuplicateModal } from "./generate.js";
-
-const LABEL_FILL = "장면 채우기";
-const LABEL_REROLL = "다시 뽑기";
+import { t, serverText } from "./i18n.js";
 
 // 입력칸이 방금 채워 넣은 문장 그대로인가.
 // 그대로면 버튼은 "다시 뽑기"(채우기 전 글로 새 장면), 고쳤거나 채운 적 없으면 "장면 채우기"(지금 글을 바탕으로 채움).
@@ -16,7 +14,7 @@ function isUntouched() {
 }
 
 function syncUi() {
-  $("expand_btn").querySelector("span").textContent = isUntouched() ? LABEL_REROLL : LABEL_FILL;
+  $("expand_btn").querySelector("span").textContent = isUntouched() ? t("expand.reroll") : t("expand.fill");
   $("expand_undo_btn").hidden = !state.expand;
 }
 
@@ -52,18 +50,18 @@ export async function expandScene() {
 
   $("error_msg").hidden = true;
   setBusy(true);
-  label.textContent = "장면 만드는 중...";
+  label.textContent = t("expand.busy");
   let ended = false;   // 거절·오류·문장 중 하나라도 받았는가
   try {
     await streamNdjson("/api/expand", { prompt: source }, (chunk) => {
       if (chunk.status === "rejected" || chunk.reason === "duplicate_ip") {
         ended = true;
-        showDuplicateModal(chunk.message || "동일 IP로 처리 중인 작업이 있습니다.");
+        showDuplicateModal(serverText(chunk));
         return false;
       }
       if (chunk.status === "error") {
         ended = true;
-        showError(chunk.message || "장면을 만들지 못했습니다.");
+        showError(serverText(chunk));
         return false;
       }
       const scene = chunk.data && chunk.data.expanded_prompt;
@@ -72,12 +70,12 @@ export async function expandScene() {
         prompt.value = scene;
         state.expand = { source, scene, id: chunk.data.expand_id };
       } else if (chunk.status) {
-        label.textContent = chunk.status;   // "대기 중... 앞에 N명"
+        label.textContent = serverText(chunk);   // "대기 중... 앞에 N명"
       }
     });
-    if (!ended) showError("장면을 받기 전에 연결이 끊겼습니다. 다시 시도해 주세요.");
+    if (!ended) showError(t("expand.disconnected"));
   } catch (err) {
-    showError(err.message || "API 서버에 연결할 수 없습니다.");
+    showError(err.message || t("network.unreachable"));
   } finally {
     setBusy(false);
     syncUi();

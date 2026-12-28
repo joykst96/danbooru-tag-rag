@@ -22,6 +22,7 @@ import { initReport, refreshReport } from "./report.js";
 import { initManual } from "./manual.js";
 import { initSidePanel } from "./side-panel.js";
 import { initSettings } from "./settings.js";
+import { initLangToggle } from "./lang-toggle.js";
 
 const on = (el, type, fn) => el.addEventListener(type, fn);
 const each = (selector, fn) => document.querySelectorAll(selector).forEach(fn);
@@ -93,6 +94,7 @@ setOnTagDataBuilt(() => {
 });
 initReport();
 initManual(generatePicked);
+initLangToggle();
 
 each(".copy-btn[data-copy]", (b) => on(b, "click", () => copyToClipboard(b.dataset.copy)));
 on($("copy_all_btn"), "click", copyAll);

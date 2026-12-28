@@ -11,6 +11,9 @@ API 모듈 (배포용)
 응답 필드명은 UI(index.html)가 기대하는 형태로 매핑한다:
     ko_units / person_units / keywords / final_prompt(쉼표문자열) / suspicious_tags / english_prompt
 
+스트림의 줄마다 화면 문구를 고르는 code(와 params)가 실린다. 화면은 이것으로 web/locales 의 "server.<code>" 문구를 쓴다.
+status·message 의 한국어 문구는 로그를 읽거나 API 를 직접 부르는 쪽을 위한 것이고, 화면은 모르는 code 일 때만 쓴다.
+
 생성 스트림의 마지막 줄에는 그 요청의 리포트(report)가 실린다(_report_event). 리포트를 따로 조회하는 API는 없다.
 """
 
@@ -22,7 +25,7 @@ import random
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import StreamingResponse, FileResponse, JSONResponse, Response
+from fastapi.responses import StreamingResponse, FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -33,7 +36,7 @@ from .pipeline_creative import stream_creative_pipeline, expand
 from .pipeline_nl_only import stream_nl_only_pipeline
 from .pipeline_manual import stream_candidates, stream_picked
 from .pipeline_split import stream_split_pipeline, CharBlock
-from . import genlog
+from . import genlog, i18n
 from .exceptions import LLMError
 from .config import (
     PROJECT_ROOT, TAGS_CSV_PATH, DEFAULT_TOP_K, CATEGORY_LABELS,
@@ -175,10 +178,10 @@ def _error_event(e: BaseException, record: dict | None = None) -> str:
     record 가 있으면 거기까지의 리포트를 같이 싣는다(오류 이벤트가 스트림의 마지막 줄이라 따로 보낼 자리가 없다).
     """
     if isinstance(e, LLMError):
-        msg = "LLM 처리에 실패했습니다. 입력이 너무 길거나 서버가 바쁠 수 있습니다. 입력을 줄이거나 잠시 뒤 다시 시도해 주세요."
+        code, msg = "llm_failed", "LLM 처리에 실패했습니다. 입력이 너무 길거나 서버가 바쁠 수 있습니다. 입력을 줄이거나 잠시 뒤 다시 시도해 주세요."
     else:
-        msg = "생성 중 오류가 발생했습니다. 잠시 뒤 다시 시도해 주세요."
-    ev = {"status": "error", "reason": type(e).__name__, "message": msg, "data": {}}
+        code, msg = "generate_failed", "생성 중 오류가 발생했습니다. 잠시 뒤 다시 시도해 주세요."
+    ev = {"status": "error", "code": code, "reason": type(e).__name__, "message": msg, "data": {}}
     if record:
         ev["report"] = genlog.public_report(record)
     return json.dumps(ev, ensure_ascii=False) + "\n"
@@ -194,7 +197,7 @@ def _report_event(record: dict) -> str:
       - 내용은 요청 본문·쿼리와 무관하게 정해진다(genlog.public_report 허용 목록).
     그래서 남의 리포트를 받을 방법이 없고, 자기 것도 이 응답을 놓치면 다시 받을 수 없다.
     """
-    return json.dumps({"status": "완료", "data": {}, "report": genlog.public_report(record)},
+    return json.dumps({"status": "완료", "code": "done", "data": {}, "report": genlog.public_report(record)},
                       ensure_ascii=False) + "\n"
 
 
@@ -205,7 +208,7 @@ async def _wait_for_turn(my: int, q: _Queue = _GEN_QUEUE):
         if ahead != notified:
             notified = ahead
             yield json.dumps(
-                {"status": f"대기 중... 앞에 {ahead}명", "data": {}},
+                {"status": f"대기 중... 앞에 {ahead}명", "code": "queue", "params": {"n": ahead}, "data": {}},
                 ensure_ascii=False,
             ) + "\n"
         await _asyncio.sleep(0.8)
@@ -357,14 +360,14 @@ async def generate(req: GenerateRequest, request: Request):
 
     async def stream():
         if not req.prompt.strip():
-            yield json.dumps({"status": "오류", "data": {}}, ensure_ascii=False) + "\n"
+            yield json.dumps({"status": "오류", "code": "empty_input", "data": {}}, ensure_ascii=False) + "\n"
             return
 
         # 동일 IP가 이미 큐/처리 중이면 거절(자동화 연속요청 차단). 정상 UI는 동시요청 안 보냄.
         if not await _try_register_ip(client_ip):
             genlog.console_log_rejected(mode, client_ip)
             yield json.dumps(
-                {"status": "rejected", "reason": "duplicate_ip",
+                {"status": "rejected", "code": "duplicate_ip", "reason": "duplicate_ip",
                  "message": "동일 IP로 처리 중인 작업이 있습니다.", "data": {}},
                 ensure_ascii=False,
             ) + "\n"
@@ -462,8 +465,10 @@ async def generate(req: GenerateRequest, request: Request):
                     out["english_prompt"] = d["nl_prompt"]
                     _nl_prompt = d["nl_prompt"]
 
+                # code 는 단계 이름. 매뉴얼 모드의 태그 확정은 문구가 달라 따로 둔다
+                code = "picked" if req.picked and stage == "final" else stage
                 yield json.dumps(
-                    {"status": ev["status"], "data": out}, ensure_ascii=False
+                    {"status": ev["status"], "code": code, "data": out}, ensure_ascii=False
                 ) + "\n"
 
             _log("ok")
@@ -528,7 +533,7 @@ async def expand_scene(req: ExpandRequest, request: Request):
         if not await _try_register_ip(client_ip):
             genlog.console_log_rejected(mode, client_ip)
             yield json.dumps(
-                {"status": "rejected", "reason": "duplicate_ip",
+                {"status": "rejected", "code": "duplicate_ip", "reason": "duplicate_ip",
                  "message": "동일 IP로 처리 중인 작업이 있습니다.", "data": {}},
                 ensure_ascii=False,
             ) + "\n"
@@ -571,7 +576,7 @@ async def expand_scene(req: ExpandRequest, request: Request):
                 _log("error")
                 genlog.console_log_expand(user_input, "", req_id=rid, failed=True)
                 yield json.dumps(
-                    {"status": "error", "reason": "expand_failed",
+                    {"status": "error", "code": "expand_failed", "reason": "expand_failed",
                      "message": "장면을 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요.", "data": {}},
                     ensure_ascii=False,
                 ) + "\n"
@@ -579,7 +584,7 @@ async def expand_scene(req: ExpandRequest, request: Request):
             _log("ok")
             genlog.console_log_expand(user_input, ex["scene"], req_id=rid)
             yield json.dumps(
-                {"status": "장면 채우기 완료", "data": {"expanded_prompt": ex["scene"], "expand_id": rid}},
+                {"status": "장면 채우기 완료", "code": "expanded", "data": {"expanded_prompt": ex["scene"], "expand_id": rid}},
                 ensure_ascii=False,
             ) + "\n"
         except Exception as e:
@@ -613,14 +618,14 @@ async def generate_split(req: GenerateSplitRequest, request: Request):
             b.name.strip() or b.series.strip() or b.desc.strip() for b in blocks
         )
         if not has_char and not req.background.strip():
-            yield json.dumps({"status": "오류", "data": {}}, ensure_ascii=False) + "\n"
+            yield json.dumps({"status": "오류", "code": "empty_input", "data": {}}, ensure_ascii=False) + "\n"
             return
 
         # 동일 IP 큐/처리 중이면 거절(자동화 차단). 큐는 generate 와 공유하므로 IP 집합도 공유.
         if not await _try_register_ip(client_ip):
             genlog.console_log_rejected("split", client_ip)
             yield json.dumps(
-                {"status": "rejected", "reason": "duplicate_ip",
+                {"status": "rejected", "code": "duplicate_ip", "reason": "duplicate_ip",
                  "message": "동일 IP로 처리 중인 작업이 있습니다.", "data": {}},
                 ensure_ascii=False,
             ) + "\n"
@@ -702,7 +707,7 @@ async def generate_split(req: GenerateSplitRequest, request: Request):
                     _nl_prompt = d["nl_prompt"]
 
                 yield json.dumps(
-                    {"status": ev["status"], "data": out}, ensure_ascii=False
+                    {"status": ev["status"], "code": stage, "params": {"n": d.get("index")}, "data": out}, ensure_ascii=False
                 ) + "\n"
 
             _log("ok")
@@ -770,11 +775,12 @@ async def health():
 # 정적 파일 서빙
 # ---------------------------------------------------------------------------
 @app.get("/")
-async def index():
-    # index.html 은 절대 캐시하지 않는다(인라인 JS/CSS 포함 단일 파일).
+async def index(request: Request, lang: str | None = None):
+    # index.html 은 절대 캐시하지 않는다(언어마다 내용이 다르고 문구 묶음이 실린다).
     # 업데이트 시 클라이언트가 강제 새로고침 없이 바로 최신 UI 를 받게 한다.
-    return FileResponse(
-        PROJECT_ROOT / "index.html",
+    locale = i18n.pick_locale(lang, request.cookies.get("lang"), request.headers.get("accept-language"))
+    return HTMLResponse(
+        i18n.render_index((PROJECT_ROOT / "index.html").read_text(encoding="utf-8"), locale),
         headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
     )
 

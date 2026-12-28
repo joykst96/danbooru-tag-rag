@@ -1,4 +1,5 @@
 import { announce } from "./state.js";
+import { t } from "./i18n.js";
 
 // 복사 성공 표시: 문구와 색(CSS .is-copied)을 잠깐 바꿨다가 되돌린다.
 // 표시 중에 다시 누르면 원래 문구는 처음 것을 그대로 쓰고 시간만 다시 잰다
@@ -11,7 +12,7 @@ export function flashCopied(el, text, ms, onRestore) {
   const original = prev ? prev.original : el.textContent;
   el.textContent = text;
   el.classList.add("is-copied");
-  announce("복사했습니다.");
+  announce(t("copy.sayCopied"));
   const timer = setTimeout(() => {
     flashing.delete(el);
     el.textContent = original;
@@ -37,9 +38,9 @@ export function doCopy(text, onOk) {
       const ok = document.execCommand("copy");
       document.body.removeChild(ta);
       if (ok && onOk) onOk();
-      else if (!ok) alert("복사 실패: 직접 선택해 복사해주세요.");
+      else if (!ok) alert(t("copy.failed"));
     } catch (e) {
-      alert("복사 실패: 직접 선택해 복사해주세요.");
+      alert(t("copy.failed"));
     }
   };
   if (navigator.clipboard && window.isSecureContext) {

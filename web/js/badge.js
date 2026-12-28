@@ -3,9 +3,10 @@
 //   터치     : 누르면 조절 창(설명, − 값 +, 삭제). 터치에는 휠이 없고, 누르자마자 지워지면 되돌릴 수 없다.
 //   키보드   : ↑↓ = 가중치, Delete = 삭제, Enter·Space = 조절 창
 import { announce } from "./state.js";
+import { t } from "./i18n.js";
 import { isTouch, placeNear, hideTooltip } from "./tooltip.js";
 
-export const BADGE_HINT = "(휠·↑↓: 가중치 ±0.1 · 클릭·Delete: 삭제)";
+export const BADGE_HINT = t("badge.hint");
 
 export const badgesIn = (list) => [...list.querySelectorAll("[data-badge]")];
 
@@ -36,11 +37,11 @@ export function makeBadge(className, { text, name, desc, weight, bump, remove })
     if (e.key === "ArrowUp" || e.key === "ArrowDown") {
       e.preventDefault();
       keepFocus(() => bump(e.key === "ArrowUp" ? 0.1 : -0.1));
-      announce(`${name} 가중치 ${weight().toFixed(1)}`);
+      announce(t("badge.sayWeight", { name, weight: weight().toFixed(1) }));
     } else if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
       keepFocus(remove);
-      announce(`${name} 삭제`);
+      announce(t("badge.sayRemoved", { name }));
     }
   });
   el.addEventListener("wheel", (e) => {
@@ -69,10 +70,10 @@ function buildMenu() {
     <p class="badge-menu-name" id="badge_menu_name"></p>
     <p class="badge-menu-desc"></p>
     <div class="badge-menu-row">
-      <button type="button" class="badge-menu-btn" data-act="down" aria-label="가중치 낮추기">−</button>
+      <button type="button" class="badge-menu-btn" data-act="down" aria-label="${t("badge.down")}">−</button>
       <output class="badge-menu-value" aria-live="polite"></output>
-      <button type="button" class="badge-menu-btn" data-act="up" aria-label="가중치 높이기">+</button>
-      <button type="button" class="badge-menu-btn badge-menu-remove" data-act="remove">삭제</button>
+      <button type="button" class="badge-menu-btn" data-act="up" aria-label="${t("badge.up")}">+</button>
+      <button type="button" class="badge-menu-btn badge-menu-remove" data-act="remove">${t("badge.remove")}</button>
     </div>`;
   document.body.appendChild(menu);
 

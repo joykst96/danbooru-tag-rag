@@ -4,6 +4,7 @@ import { readFormatOptions, formatTagText } from "./tag-format.js";
 import { tagInfo, acEnsureLoaded } from "./tag-data.js";
 import { directSearch } from "./api.js";
 import { doCopy, flashCopied } from "./clipboard.js";
+import { t } from "./i18n.js";
 
 export function toggleCat(btn) {
   setActive(btn, !btn.classList.contains("active"));
@@ -29,14 +30,14 @@ export async function searchDirectDB() {
   resultContainer.hidden = true;
 
   if (!query) {
-    errorMsg.textContent = "조회할 단어를 입력해주세요.";
+    errorMsg.textContent = t("lookup.needQuery");
     errorMsg.hidden = false;
     return;
   }
 
   btn.disabled = true;
   spinner.hidden = false;
-  btnText.textContent = "조회 중...";
+  btnText.textContent = t("lookup.busy");
   // 결과 뱃지 호버 설명용 태그 데이터. 기다리지 않고, 준비되면 main.js 가 결과를 다시 그린다.
   acEnsureLoaded();
 
@@ -50,19 +51,19 @@ export async function searchDirectDB() {
     renderDirectDBResults();
     resultContainer.hidden = false;
   } catch (err) {
-    errorMsg.textContent = err.message || "API 서버에 연결할 수 없습니다.";
+    errorMsg.textContent = err.message || t("network.unreachable");
     errorMsg.hidden = false;
   } finally {
     btn.disabled = false;
     spinner.hidden = true;
-    btnText.textContent = "조회하기";
+    btnText.textContent = t("lookup.submit");
   }
 }
 
 // 복사 성공 표시: 폭을 고정한 채 "복사!"로 잠깐 바꿨다가 되돌린다.
 function flashTagCopied(el) {
   el.style.width = el.offsetWidth + "px";
-  flashCopied(el, "복사!", 1000, () => { el.style.width = ""; });
+  flashCopied(el, t("copy.short"), 1000, () => { el.style.width = ""; });
 }
 
 export function renderDirectDBResults() {
@@ -73,7 +74,7 @@ export function renderDirectDBResults() {
   resultContainer.innerHTML = "";
 
   if (state.directResults.length === 0) {
-    resultContainer.innerHTML = '<span class="empty-note">매칭된 태그가 없습니다.</span>';
+    resultContainer.innerHTML = `<span class="empty-note">${t("lookup.none")}</span>`;
     return;
   }
   state.directResults.forEach((item) => {
@@ -92,10 +93,10 @@ export function renderDirectDBResults() {
       el.classList.add("tag-cat-" + info.category);
     }
 
-    const tooltipDesc = descText ? descText : item.tag + "\n\n(설명 없음)";
+    const tooltipDesc = descText ? descText : item.tag + "\n\n" + t("lookup.noDesc");
     const clickHint = state.directClickMode === "danbooru"
-      ? "\n\n(클릭하여 Danbooru 열기)"
-      : "\n\n(클릭하여 복사)";
+      ? "\n\n" + t("lookup.hintOpen")
+      : "\n\n" + t("lookup.hintCopy");
     el.setAttribute("data-tooltip", tooltipDesc + clickHint);
 
     if (state.directClickMode === "danbooru") {

@@ -1,10 +1,12 @@
 // 서버 API 호출. 요청 본문·응답 해석은 예전 인라인 스크립트와 같다.
-//   POST /api/generate, /api/generate_split → NDJSON 스트림 (줄마다 {status?, data?, ...})
+//   POST /api/generate, /api/generate_split → NDJSON 스트림 (줄마다 {status?, code?, params?, data?, ...}. 화면 문구는 code 로 고른다, i18n.js serverText)
 //   POST /api/direct_search → JSON { results: [{tag, score}, ...] }
+
+import { t } from "./i18n.js";
 
 async function errorFrom(response) {
   const errData = await response.json().catch(() => ({}));
-  return new Error(errData.detail || `서버 에러가 발생했습니다: ${response.status}`);
+  return new Error(errData.detail || t("network.httpError", { status: response.status }));
 }
 
 // fetch·read 는 연결이 끊기면 브라우저마다 다른 영어 TypeError 를 낸다. 화면에 띄울 문구로 바꾼다.
@@ -28,7 +30,7 @@ export async function streamNdjson(url, payload, onEvent, signal) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
     signal,
-  }), "API 서버에 연결할 수 없습니다.");
+  }), t("network.unreachable"));
   if (!response.ok) throw await errorFrom(response);
 
   const reader = response.body.getReader();
@@ -36,7 +38,7 @@ export async function streamNdjson(url, payload, onEvent, signal) {
   let buffer = "";
 
   while (true) {
-    const { done, value } = await network(reader.read(), "서버와 연결이 끊겼습니다. 다시 시도해 주세요.");
+    const { done, value } = await network(reader.read(), t("network.lost"));
     if (done) break;
 
     buffer += decoder.decode(value, { stream: true });

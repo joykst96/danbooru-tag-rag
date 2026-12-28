@@ -6,6 +6,7 @@ import {
 } from "./tag-format.js";
 import { displayResults } from "./results.js";
 import { makeBadge } from "./badge.js";
+import { t } from "./i18n.js";
 
 // ── 위치·우선순위·접두사 세그먼트 ──
 export function setArtistPrefix(btn) {
@@ -64,9 +65,9 @@ export function renderQualityBadges() {
       weight: () => parseTagWeight(qualityTokens()[idx]).weight,
       bump: (delta) => bumpQualityWeight(idx, delta),
       remove: () => {
-        const t = qualityTokens();
-        t.splice(idx, 1);
-        $("fixed_quality").value = t.join(", ");
+        const toks = qualityTokens();
+        toks.splice(idx, 1);
+        $("fixed_quality").value = toks.join(", ");
         onQualityInput();
       },
     });
@@ -91,11 +92,11 @@ export function addArtistRow(name = "", weight = "1.0") {
   row.className = "artist-row";
   row.dataset.idx = n;
   row.innerHTML = `
-    <input type="text" class="cb-input artist-name" aria-label="작가명" placeholder="작가명 (예: ratatatat74)"
+    <input type="text" class="cb-input artist-name" aria-label="${t("fixed.artistName")}" placeholder="${t("fixed.artistNamePlaceholder")}"
       value="${name.replace(/"/g, "&quot;")}" />
     <input type="number" class="cb-input artist-weight" step="0.1" min="${state.weightSyntax === 'nai' ? '-10' : '0'}" value="${weight}"
-      aria-label="작가 가중치" title="가중치 (1.0 = 기본)" />
-    <button type="button" class="cb-remove artist-remove" title="삭제" aria-label="작가 삭제">×</button>
+      aria-label="${t("fixed.artistWeight")}" title="${t("fixed.artistWeightTitle")}" />
+    <button type="button" class="cb-remove artist-remove" title="${t("fixed.remove")}" aria-label="${t("fixed.removeArtist")}">×</button>
   `;
   row.querySelector(".artist-name").addEventListener("input", refreshFixedTags);
   row.querySelector(".artist-weight").addEventListener("input", refreshFixedTags);

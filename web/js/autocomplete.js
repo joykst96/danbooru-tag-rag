@@ -1,6 +1,7 @@
 // 태그 자동완성 드롭다운 (anima-webgpu 포팅, textarea 1개).
 // 상태/뱃지 동기화는 호출측(onChoose)이 맡고, 여기서는 후보 표시와 삽입만 한다.
 import { ac, acEnsureLoaded, acSearch } from "./tag-data.js";
+import { t } from "./i18n.js";
 
 function acFmtCount(n) {
   if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
@@ -43,7 +44,7 @@ export function makeAutocomplete(ta, pop, { onChoose } = {}) {
 
   // 포커스는 입력칸에 둔 채로 고른 후보를 스크린리더에 알린다
   pop.setAttribute("role", "listbox");
-  pop.setAttribute("aria-label", "태그 후보");
+  pop.setAttribute("aria-label", t("autocomplete.label"));
   ta.setAttribute("aria-autocomplete", "list");
   ta.setAttribute("aria-controls", pop.id);
   const optionId = (i) => `${pop.id}_${i}`;
