@@ -20,6 +20,7 @@ from .config import (
     LLM_THINKING_ENABLED,
     LLM_CACHE_PROMPT,
 )
+from . import direct_wording
 from .exceptions import LLMError
 
 logger = logging.getLogger(__name__)
@@ -378,7 +379,8 @@ async def generate_nl_prompt(
     """
     preset = _tone(tone)
     temp = preset["temperature"] if temperature is None else temperature
-    system = SYSTEM_NL.replace("{TONE_RULES}", preset["rules"])
+    rules = direct_wording.nl_rule(korean_prompt, keywords) + preset["rules"]
+    system = SYSTEM_NL.replace("{TONE_RULES}", rules)
     user = f"Korean intent: {korean_prompt}\nKeywords: {', '.join(keywords)}"
     try:
         content = await _call(system, user, temp)

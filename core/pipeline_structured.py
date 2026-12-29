@@ -30,7 +30,7 @@ api.py·index.html 은 그대로 동작한다. final_tags 에는 태그 외에 �
 import logging
 import re
 
-from . import llm
+from . import direct_wording, llm
 from . import search as search_mod
 from .config import MAIN_VARIANT, LLM_SEED
 from .exceptions import LLMError
@@ -449,10 +449,11 @@ _INSTRUCTION_LEAK = re.compile(r"\bcandidates?\b|\bno\s+match|^\s*(none|n/?a|nul
 
 async def decompose(text: str) -> dict:
     """구조화 분해 1회 (JSON 스키마 강제). 입력이 길면 출력 한도를 올린다(DECOMPOSE_LONG_* 설명)."""
+    system = direct_wording.decompose_prompt(SYSTEM_DECOMPOSE, text)
     if len(text) > DECOMPOSE_LONG_CHARS:
-        return await _call_json(SYSTEM_DECOMPOSE, text, SCHEMA_DECOMPOSE, "decompose", seed=LLM_SEED,
+        return await _call_json(system, text, SCHEMA_DECOMPOSE, "decompose", seed=LLM_SEED,
                                 max_tokens=DECOMPOSE_LONG_MAX_TOKENS)
-    return await _call_json(SYSTEM_DECOMPOSE, text, SCHEMA_DECOMPOSE, "decompose", seed=LLM_SEED)
+    return await _call_json(system, text, SCHEMA_DECOMPOSE, "decompose", seed=LLM_SEED)
 
 
 # 내용 없는 구 (2026-11-12 운영 로그 점검). 분해가 위치·연결 낱말을 따로 떼면("바이크 앞에" → [바이크][앞에])
