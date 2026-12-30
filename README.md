@@ -57,7 +57,7 @@ python -m core.api           # http://localhost:3333
 태그와 한국어 설명은 Hugging Face 데이터셋 [mengod-hf/danbooru-tags-kr](https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr)을 씁니다.
 `python -m core.tags_source`가 고정한 revision을 받아 이 도구의 형식으로 바꾼 `danbooru-tags.csv`를 만듭니다. 이미지 50장 이상인 태그만 남기고, 별칭 표기를 정리합니다. 이 CSV는 저장소에 들어 있지 않습니다.
 
-데이터는 이 저장소의 MIT 라이선스가 아니라 **데이터셋의 라이선스**를 따릅니다. 한국어 번역·분류·설명은 CC BY-SA 4.0이고, 일부 상위 자료는 각자의 조건(MIT 고지 등)을 따릅니다. 만든 CSV를 배포하거나 서비스에서 내려 줄 때는 출처와 변경 사항을 표시하고, 같은 라이선스로 공유해야 합니다. 자세한 내용은 데이터셋의 [LICENSE](https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr/blob/main/LICENSE)를 보세요.
+데이터는 이 저장소의 MIT 라이선스가 아니라 **데이터셋의 라이선스**를 따릅니다. 데이터셋은 CC BY 4.0이고(2026-12-25판부터. 이전 판은 CC BY-SA 4.0), 일부 상위 자료는 각자의 조건(MIT 고지 등)을 따릅니다. 만든 CSV를 배포하거나 서비스에서 내려 줄 때는 출처와 변경 사항을 표시하고, 데이터셋 LICENSE에 적힌 상위 자료 고지를 유지해야 합니다. 자세한 내용은 데이터셋의 [LICENSE](https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr/blob/main/LICENSE)를 보세요.
 
 ### 배포
 
@@ -114,7 +114,7 @@ python -m core.api           # http://localhost:3333
 Tags and Korean descriptions come from the Hugging Face dataset [mengod-hf/danbooru-tags-kr](https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr).
 `python -m core.tags_source` downloads a pinned revision and converts it into this tool's `danbooru-tags.csv` (tags with 50+ posts, alias notation normalized). The CSV is not included in this repository.
 
-The data is **not** covered by this repository's MIT license; it follows the dataset's license. The Korean translations, classifications and descriptions are CC BY-SA 4.0, and some upstream material carries its own terms (e.g. MIT notices). If you redistribute the generated CSV or serve it from a deployment, give attribution, indicate changes and share it under the same license. See the dataset's [LICENSE](https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr/blob/main/LICENSE).
+The data is **not** covered by this repository's MIT license; it follows the dataset's license. The dataset is CC BY 4.0 (since the 2026-12-25 edition; earlier editions were CC BY-SA 4.0), and some upstream material carries its own terms (e.g. MIT notices). If you redistribute the generated CSV or serve it from a deployment, give attribution, indicate changes and keep the upstream notices listed in the dataset's LICENSE. See the dataset's [LICENSE](https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr/blob/main/LICENSE).
 
 ### Deploy
 

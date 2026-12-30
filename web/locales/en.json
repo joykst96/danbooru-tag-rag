@@ -345,8 +345,8 @@
   "report.setPhrasesOff": "Not used",
   "report.footer": "This report exists only on this page. It is gone when you refresh or generate again, and it cannot be retrieved.",
 
-  "footer.data": "Tag data: <a href=\"https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr\" target=\"_blank\" rel=\"noopener\">mengod-hf/danbooru-tags-kr</a> — the Korean translations, classification and descriptions are under <a href=\"https://creativecommons.org/licenses/by-sa/4.0/deed.en\" target=\"_blank\" rel=\"noopener\">CC BY-SA 4.0</a>; some upstream sources have their own terms (<a href=\"https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr/blob/main/LICENSE\" target=\"_blank\" rel=\"noopener\">LICENSE</a>).",
-  "footer.changes": "This service uses only the tags with 50 or more images from the original, with the alias notation cleaned up. The modified tag data (<a href=\"/danbooru-tags.csv\">danbooru-tags.csv</a>) is shared under the same CC BY-SA 4.0 terms.",
+  "footer.data": "Tag data: <a href=\"https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr\" target=\"_blank\" rel=\"noopener\">mengod-hf/danbooru-tags-kr</a> — the dataset is under <a href=\"https://creativecommons.org/licenses/by/4.0/deed.en\" target=\"_blank\" rel=\"noopener\">CC BY 4.0</a>; some upstream sources have their own terms (<a href=\"https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr/blob/main/LICENSE\" target=\"_blank\" rel=\"noopener\">LICENSE</a>).",
+  "footer.changes": "This service uses only the tags with 50 or more images from the original, with the alias notation cleaned up. The modified tag data (<a href=\"/danbooru-tags.csv\">danbooru-tags.csv</a>) is shared under the same CC BY 4.0 terms.",
   "footer.model": "Embedding model: <a href=\"https://huggingface.co/google/embeddinggemma-2\" target=\"_blank\" rel=\"noopener\">google/embeddinggemma-2</a> (Apache 2.0)",
 
   "duplicate.title": "Request rejected",

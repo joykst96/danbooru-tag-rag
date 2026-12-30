@@ -345,8 +345,8 @@
   "report.setPhrasesOff": "넣지 않음",
   "report.footer": "이 리포트는 지금 열려 있는 화면에만 있습니다. 새로고침하거나 다시 생성하면 사라지고, 다시 받아올 수 없습니다.",
 
-  "footer.data": "태그 데이터: <a href=\"https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr\" target=\"_blank\" rel=\"noopener\">mengod-hf/danbooru-tags-kr</a> — 한국어 번역·분류·설명은 <a href=\"https://creativecommons.org/licenses/by-sa/4.0/deed.ko\" target=\"_blank\" rel=\"noopener\">CC BY-SA 4.0</a>, 일부 상위 자료는 각자의 조건을 따릅니다(<a href=\"https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr/blob/main/LICENSE\" target=\"_blank\" rel=\"noopener\">LICENSE</a>).",
-  "footer.changes": "이 서비스는 원본에서 이미지 50장 이상인 태그만 추리고 별칭 표기를 정리해 씁니다. 수정한 태그 데이터(<a href=\"/danbooru-tags.csv\">danbooru-tags.csv</a>)도 같은 CC BY-SA 4.0 조건으로 공유합니다.",
+  "footer.data": "태그 데이터: <a href=\"https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr\" target=\"_blank\" rel=\"noopener\">mengod-hf/danbooru-tags-kr</a> — 데이터셋은 <a href=\"https://creativecommons.org/licenses/by/4.0/deed.ko\" target=\"_blank\" rel=\"noopener\">CC BY 4.0</a>, 일부 상위 자료는 각자의 조건을 따릅니다(<a href=\"https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr/blob/main/LICENSE\" target=\"_blank\" rel=\"noopener\">LICENSE</a>).",
+  "footer.changes": "이 서비스는 원본에서 이미지 50장 이상인 태그만 추리고 별칭 표기를 정리해 씁니다. 수정한 태그 데이터(<a href=\"/danbooru-tags.csv\">danbooru-tags.csv</a>)도 같은 CC BY 4.0 조건으로 공유합니다.",
   "footer.model": "임베딩 모델: <a href=\"https://huggingface.co/google/embeddinggemma-2\" target=\"_blank\" rel=\"noopener\">google/embeddinggemma-2</a> (Apache 2.0)",
 
   "duplicate.title": "요청이 거절되었습니다",

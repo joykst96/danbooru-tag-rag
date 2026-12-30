@@ -809,7 +809,7 @@ async def web_asset(path: str):
     )
 
 
-# CSV(태그 호버 설명·자동완성)는 약 20MB 라 gzip(약 6.6MB)으로 보낸다. 압축본은 파일이 바뀔 때만 다시 만들어 메모리에 둔다.
+# CSV(태그 호버 설명·자동완성)는 약 24MB 라 gzip(약 7.9MB)으로 보낸다. 압축본은 파일이 바뀔 때만 다시 만들어 메모리에 둔다.
 _csv_gzip: tuple[tuple[int, int], bytes] | None = None      # ((mtime_ns, size), 압축본)
 _csv_gzip_lock = _asyncio.Lock()
 

@@ -2,10 +2,11 @@
 태그 데이터 소스 → danbooru-tags.csv 생성
 
 HF dataset mengod-hf/danbooru-tags-kr 의 통합 CSV 를 판(edition)별 revision 고정으로 받아,
-(데이터 라이선스: 한국어 번역·분류·설명은 CC BY-SA 4.0, 일부 상위 자료는 MIT 등 각자의 조건. 데이터셋 LICENSE 참고.
- 이 파일이 만드는 CSV 는 원본을 고친 2차 저작물이므로 배포할 때 출처·변경 표시와 동일 조건 공유가 필요하다.)
+(데이터 라이선스: 12-25판부터 CC BY 4.0(11-10판까지는 CC BY-SA 4.0), 일부 상위 자료는 MIT 등 각자의 조건. 데이터셋 LICENSE 참고.
+ 이 파일이 만드는 CSV 는 원본을 고친 것이므로 배포할 때 출처와 변경 사실을 표시한다.)
 이 프로젝트가 쓰는 danbooru-tags.csv 를 만든다 (KR2_EDITIONS, 기본 KR2_EDITION).
-  - 2026-11-10판 (기본, 2026-11-10 교체): rev aa899ee, danbooru-tags-kr-2026-11-10.csv (152,801행 → post_count>=50 은 118,133개)
+  - 2026-12-25판 (기본, 2026-12-30 교체): rev 79298be, danbooru-tags-kr-2026-12-25.csv (186,006행 → post_count>=50 은 129,132개)
+  - 2026-11-10판: rev aa899ee, danbooru-tags-kr-2026-11-10.csv (152,801행 → 118,133개)
   - 2026-11-04판: rev 2f134f2, danbooru-tags-kr-2026-11-04.csv (150,993행 → 116,325개). --edition 2026-11-04 로 계속 만들 수 있다.
 인덱스 빌더(core/builder.py)와 UI 태그 설명·자동완성(/danbooru-tags.csv)이 이 파일 하나를 함께 읽는다.
 
@@ -29,6 +30,8 @@ deadpool "마블캐릭터, 데드풀")으로 갈려서 새 형식만으로는 �
   - 마지막 별칭이 원래 "."로 끝나던 행("柑咲 etc.")은 형식 마침표와 구분이 안 된다. 기준판 마지막 별칭이
     "새 마지막 별칭 + ." 이면 기준판 값으로 되돌린다.
   - 11-04판에 없는 신규 1,808태그는 기준판이 없어 별칭을 그대로 쓴다 (대부분 작가 활동명이라 라벨이 거의 없다).
+12-25판은 11-10판과 형식이 같아 같은 규칙을 그대로 쓴다. 일본어 원어·영어 별칭이 크게 늘었다.
+
 같은 규칙을 tag-embedding 벤치 tagemb/kr2.py 에 먼저 넣고 공통 150,993태그에서 11-04 결과와 대조했다
 (의도하지 않은 차이 0, 벤치 README "두 번째 한국어 소스 11-10판 교체"). 이 파일의 출력도 벤치와 별칭이 같은지 대조했다.
 
@@ -51,12 +54,15 @@ KR2_EDITIONS: dict[str, dict] = {
     # main 최신(11-10 README 수정). 데이터를 올린 커밋은 76c33573506eb08f1571ac7550e59c3379681617
     "2026-11-10": {"revision": "aa899ee834557fa5e78f64b31e1e3d8f360a929a",
                    "file": "danbooru-tags-kr-2026-11-10.csv", "label_ref": "2026-11-04"},
+    # main 최신(12-25 README 수정). 데이터를 올린 커밋은 0600830c43fb0ff9955d7c37b97795941ba07cb1
+    "2026-12-25": {"revision": "79298beee9249a1ff90b4edd596822042d0b991a",
+                   "file": "danbooru-tags-kr-2026-12-25.csv", "label_ref": "2026-11-04"},
 }
-KR2_EDITION = "2026-11-10"
+KR2_EDITION = "2026-12-25"
 KR2_REVISION = KR2_EDITIONS[KR2_EDITION]["revision"]
 KR2_FILE = KR2_EDITIONS[KR2_EDITION]["file"]
-MIN_COUNT = 50   # 이전 CSV 와 같은 컷(114,092 → 11-04판 116,325개 → 11-10판 118,133개)
-NEW_KEYWORD_TAG = "<키워드>"  # 11-10판 형식의 별칭 표지
+MIN_COUNT = 50   # 이전 CSV 와 같은 컷(114,092 → 11-04판 116,325개 → 11-10판 118,133개 → 12-25판 129,132개)
+NEW_KEYWORD_TAG = "<키워드>"  # 11-10판부터 쓰는 별칭 표지
 
 csv.field_size_limit(10 * 1024 * 1024)
 

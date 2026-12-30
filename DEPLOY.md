@@ -92,7 +92,7 @@ curl http://localhost:3333/api/health      # {"status":"ok","variant":"sim","emb
 
 `index.html`은 `Cache-Control: no-cache, no-store, must-revalidate`로 서빙되어, 업데이트 후
 일반 새로고침만으로 최신 UI가 반영됩니다(강제 새로고침 불필요). `web/` 아래 CSS·JS와 `danbooru-tags.csv`는
-`no-cache`로 매번 변경을 확인해 묵은 파일을 막습니다. `danbooru-tags.csv`(약 20MB)는 gzip(약 6.6MB)으로 보내고,
+`no-cache`로 매번 변경을 확인해 묵은 파일을 막습니다. `danbooru-tags.csv`(약 24MB)는 gzip(약 7.9MB)으로 보내고,
 바뀌지 않았으면 본문 없이 304로 답합니다. 압축본은 파일이 바뀐 뒤 첫 요청 때 만들어 메모리에 둡니다.
 
 > 단, 캐시 헤더가 박히기 **이전** 버전을 캐싱 중인 기존 사용자는 이번 배포 한 번만 강제 새로고침이
